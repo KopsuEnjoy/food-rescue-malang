@@ -1,0 +1,1200 @@
+-- =====================================================================
+-- FOOD RESCUE — Migrasi Keamanan & Autentikasi
+-- Jalankan SETELAH food_rescue_v2.sql (Supabase -> SQL Editor -> Run).
+-- Aman dijalankan ulang (idempotent).
+--
+-- Isi:
+--   1. Kolom tambahan (aditif, nullable) untuk alur bayar & jadwal ambil
+--   2. View diperbarui (kolom ditambah di belakang; security_invoker)
+--   3. Fungsi bantu peran: fr_peran(), fr_penyedia(), fr_shelter(), fr_admin()
+--   4. Onboarding: trigger auth.users + RPC fn_lengkapi_profil()
+--   5. RPC alur kerja (semua transisi status lewat fungsi yang memeriksa hak)
+--   6. Hak akses (GRANT/REVOKE)
+--   7. Kebijakan RLS per peran untuk 11 tabel
+--   8. Akun demo: email demo + fn_tautkan_akun_demo()
+--
+-- Catatan nilai peran: skema memakai 'Penyedia', 'Shelter', 'Pembeli', 'Admin'
+-- (huruf kapital di awal), sesuai CHECK ck_peran di food_rescue_v2.sql.
+--
+-- MIGRASI PEMBELI: database yang dibuat sebelum peran Pembeli ada cukup
+-- menjalankan ulang file ini. Bagian 1 menambah tabel pembeli dan kolomnya
+-- hanya bila belum ada, jadi data lama tetap utuh.
+-- =====================================================================
+
+
+-- =====================================================================
+-- 1. KOLOM TAMBAHAN (tidak mengubah kolom lama)
+-- =====================================================================
+-- Shelter mengajukan bukti bayar -> penyedia memverifikasi -> 'Lunas'.
+alter table pembayaran add column if not exists referensi_bayar varchar(100);
+alter table pembayaran add column if not exists diajukan_pada   timestamptz;
+-- Shelter mengonfirmasi jam jemput & nama kurir -> tahap "Siap Diambil".
+alter table pengambilan add column if not exists jadwal_dikonfirmasi boolean not null default false;
+
+-- Data contoh yang sudah selesai dianggap sudah melewati tahap tersebut.
+update pembayaran  set diajukan_pada = coalesce(diajukan_pada, tgl_pembayaran),
+                       referensi_bayar = coalesce(referensi_bayar, 'SEED-' || id_pembayaran)
+ where status_pembayaran = 'Lunas';
+update pengambilan set jadwal_dikonfirmasi = true where status_pengambilan = 'Selesai';
+
+-- Verifikasi mitra: penyedia & shelter baru harus diverifikasi admin dulu.
+-- Mitra yang sudah ada sebelum kolom ini dibuat dianggap sudah terverifikasi.
+do $$
+declare t text;
+begin
+  foreach t in array array['penyedia_makanan', 'food_shelter'] loop
+    execute format('alter table %I add column if not exists status_verifikasi varchar(20)', t);
+    execute format('alter table %I add column if not exists catatan_verifikasi varchar(255)', t);
+    execute format('alter table %I add column if not exists diverifikasi_pada timestamptz', t);
+    execute format('update %I set status_verifikasi = ''Terverifikasi'', diverifikasi_pada = coalesce(diverifikasi_pada, now())
+                     where status_verifikasi is null', t);
+    execute format('alter table %I alter column status_verifikasi set default ''Menunggu''', t);
+    execute format('alter table %I alter column status_verifikasi set not null', t);
+    execute format('alter table %I drop constraint if exists ck_%s_verifikasi', t, t);
+    execute format('alter table %I add constraint ck_%s_verifikasi
+                     check (status_verifikasi in (''Menunggu'', ''Terverifikasi'', ''Ditolak''))', t, t);
+  end loop;
+end $$;
+
+-- Status permintaan 'Kedaluwarsa': ditutup otomatis karena tidak diproses /
+-- tidak dibayar sebelum batas ambil (lihat fn_kedaluwarsakan_permintaan).
+alter table permintaan drop constraint if exists ck_status_permintaan;
+alter table permintaan add  constraint ck_status_permintaan
+  check (status_permintaan in ('Menunggu','Disetujui','Ditolak','Dibatalkan','Selesai','Kedaluwarsa'));
+
+-- Harga khusus shelter: lebih murah dari harga rescue untuk pembeli.
+-- Urutan harga dijaga: harga_shelter <= harga_diskon <= harga_normal.
+-- Makanan lama diberi harga shelter 50% dari harga rescue (dibulatkan ke Rp500).
+alter table makanan_sisa add column if not exists harga_shelter integer;
+update makanan_sisa set harga_shelter = least(harga_diskon, (round(harga_diskon * 0.5 / 500) * 500)::int)
+ where harga_shelter is null;
+alter table makanan_sisa alter column harga_shelter set not null;
+alter table makanan_sisa drop constraint if exists ck_harga_shelter;
+alter table makanan_sisa add  constraint ck_harga_shelter check (harga_shelter >= 0 and harga_shelter <= harga_diskon);
+
+-- Foto makanan (opsional): URL https gambar dari penyedia. Tanpa foto, aplikasi
+-- memakai foto umum sesuai jenis makanan.
+alter table makanan_sisa add column if not exists foto_url varchar(500);
+alter table makanan_sisa drop constraint if exists ck_foto_url;
+alter table makanan_sisa add  constraint ck_foto_url check (foto_url is null or foto_url ~ '^https://');
+
+-- Pembeli umum: membeli dan menjemput sendiri (alur shelter tanpa distribusi).
+create table if not exists pembeli (
+  id_pembeli   integer generated by default as identity primary key,
+  nama_pembeli varchar(255) not null,
+  telp_pembeli varchar(30)  not null unique,
+  aktif        boolean      not null default true,
+  dibuat_pada  timestamptz  not null default now(),
+  constraint ck_pembeli_telp check (telp_pembeli ~ '^[0-9+][0-9]{7,}$')
+);
+
+alter table pengguna add column if not exists id_pembeli integer unique
+  references pembeli(id_pembeli) on delete restrict;
+alter table pengguna drop constraint if exists ck_peran;
+alter table pengguna add  constraint ck_peran check (peran in ('Penyedia','Shelter','Pembeli','Admin'));
+alter table pengguna drop constraint if exists ck_peran_terikat;
+alter table pengguna add  constraint ck_peran_terikat check (
+     (peran = 'Penyedia' and id_penyedia is not null and id_shelter is null and id_pembeli is null)
+  or (peran = 'Shelter'  and id_shelter is not null and id_penyedia is null and id_pembeli is null)
+  or (peran = 'Pembeli'  and id_pembeli is not null and id_penyedia is null and id_shelter is null)
+  or (peran = 'Admin'    and id_penyedia is null and id_shelter is null and id_pembeli is null));
+
+-- Satu permintaan dimiliki tepat satu pemesan: shelter ATAU pembeli.
+alter table permintaan add column if not exists id_pembeli integer
+  references pembeli(id_pembeli) on delete restrict;
+alter table permintaan alter column id_shelter drop not null;
+alter table permintaan drop constraint if exists ck_pemesan_tunggal;
+alter table permintaan add  constraint ck_pemesan_tunggal check (num_nonnulls(id_shelter, id_pembeli) = 1);
+create index if not exists idx_permintaan_pembeli on permintaan(id_pembeli, tgl_permintaan desc);
+
+-- Alamat & lokasi peta: semua akun punya alamat, dan titik koordinat (dari peta)
+-- dipakai untuk urutan "Terdekat". Koordinat boleh kosong, tapi harus berpasangan.
+alter table pembeli add column if not exists alamat varchar(255);
+do $$
+declare t text;
+begin
+  foreach t in array array['penyedia_makanan', 'food_shelter', 'pembeli'] loop
+    execute format('alter table %I add column if not exists latitude  numeric(9,6)', t);
+    execute format('alter table %I add column if not exists longitude numeric(9,6)', t);
+    execute format('alter table %I drop constraint if exists ck_%s_koordinat', t, t);
+    execute format('alter table %I add constraint ck_%s_koordinat check ((latitude is null) = (longitude is null)
+                     and (latitude is null or (latitude between -90 and 90 and longitude between -180 and 180)))', t, t);
+  end loop;
+end $$;
+
+
+
+-- =====================================================================
+-- 2. VIEW (kolom lama tetap, kolom baru ditambahkan di belakang)
+-- =====================================================================
+-- Katalog: tunduk pada RLS pemanggil (security_invoker).
+create or replace view v_makanan_tersedia with (security_invoker = true) as
+select ms.id_makanan, ms.id_penyedia, pm.nama_usaha, pm.alamat,
+       ms.nama_makanan, ms.satuan_makanan,
+       ms.stok_awal, ms.stok_tersedia,
+       ms.harga_normal, ms.harga_diskon,
+       ms.batas_ambil, ms.waktu_kadaluarsa,
+       case when ms.stok_tersedia = 0     then 'Habis'
+            when now() > ms.batas_ambil   then 'Kedaluwarsa'
+            else 'Tersedia' end as status_makanan,
+       pm.jenis_usaha,
+       pm.aktif as penyedia_aktif,
+       ms.dibuat_pada,
+       ms.foto_url,
+       pm.status_verifikasi = 'Terverifikasi' as penyedia_terverifikasi,
+       ms.harga_shelter,
+       pm.latitude  as penyedia_latitude,
+       pm.longitude as penyedia_longitude
+  from makanan_sisa ms
+  join penyedia_makanan pm using (id_penyedia);
+
+-- Ringkasan permintaan: tunduk pada RLS pemanggil, jadi tiap peran
+-- hanya melihat permintaannya sendiri.
+-- Kolom nama_shelter / penanggung_jawab / telp_shelter berisi data PEMESAN:
+-- shelter, atau pembeli bila jenis_pemesan = 'Pembeli'. Nama kolom lama
+-- dipertahankan supaya view bisa diganti tanpa DROP.
+create or replace view v_permintaan_ringkas with (security_invoker = true) as
+select p.id_permintaan, p.id_shelter, p.id_penyedia,
+       p.tgl_permintaan, p.status_permintaan, p.catatan_permintaan, p.alasan_tolak,
+       coalesce(fs.nama_shelter, pb.nama_pembeli) as nama_shelter,
+       pm.nama_usaha, pm.alamat as alamat_jemput, pm.no_telp as telp_penyedia,
+       coalesce(sum(dp.jumlah_diminta * dp.harga_satuan), 0) as total_diminta,
+       coalesce(sum(dp.subtotal), 0)                         as total_harga,
+       coalesce(sum(dp.jumlah_disetujui), 0)                 as total_porsi,
+       by_.id_pembayaran, by_.status_pembayaran, by_.metode_pembayaran, by_.total_bayar,
+       ag.id_pengambilan, ag.status_pengambilan, ag.waktu_dijadwalkan, ag.nama_pengambil,
+       -- kolom baru
+       p.diproses_pada, pm.jenis_usaha,
+       coalesce(fs.penanggung_jawab, pb.nama_pembeli) as penanggung_jawab,
+       coalesce(fs.telp_shelter, pb.telp_pembeli)     as telp_shelter,
+       by_.tgl_pembayaran, by_.referensi_bayar, by_.diajukan_pada,
+       ag.waktu_selesai, ag.jadwal_dikonfirmasi,
+       coalesce(sum(dp.jumlah_diminta), 0) as total_porsi_diminta,
+       -- kolom pembeli
+       p.id_pembeli,
+       case when p.id_pembeli is not null then 'Pembeli' else 'Shelter' end as jenis_pemesan
+  from permintaan p
+  left join food_shelter fs on fs.id_shelter  = p.id_shelter
+  left join pembeli      pb on pb.id_pembeli  = p.id_pembeli
+  join penyedia_makanan  pm on pm.id_penyedia = p.id_penyedia
+  left join detail_permintaan dp on dp.id_permintaan = p.id_permintaan
+  left join pembayaran  by_ on by_.id_permintaan = p.id_permintaan
+  left join pengambilan ag  on ag.id_permintaan  = p.id_permintaan
+ group by p.id_permintaan, fs.id_shelter, pb.id_pembeli, pm.id_penyedia, by_.id_pembayaran, ag.id_pengambilan;
+
+-- Dampak: SENGAJA tanpa security_invoker. View ini hanya mengeluarkan
+-- angka agregat (tanpa data pribadi), sehingga aman ditampilkan ke publik
+-- di halaman depan walaupun pengunjung tidak bisa membaca tabel sumbernya.
+create or replace view v_dampak_rescue as
+select count(distinct p.id_permintaan)                         as total_permintaan_selesai,
+       coalesce(sum(dp.jumlah_disetujui), 0)                    as porsi_diselamatkan,
+       coalesce(sum(dp.jumlah_disetujui * ms.harga_normal), 0)  as nilai_pasar_rupiah,
+       -- penghematan pemesan = harga normal dikurangi harga yang benar-benar dibayar (snapshot)
+       coalesce(sum(dp.jumlah_disetujui * (ms.harga_normal - dp.harga_satuan)), 0) as penghematan_shelter,
+       (select coalesce(sum(jumlah_penerima), 0) from riwayat_distribusi)          as penerima_manfaat,
+       -- kolom baru
+       (select count(*) from penyedia_makanan where aktif and status_verifikasi = 'Terverifikasi')
+     + (select count(*) from food_shelter where aktif and status_verifikasi = 'Terverifikasi') as mitra_aktif
+  from permintaan p
+  join detail_permintaan dp on dp.id_permintaan = p.id_permintaan
+  join makanan_sisa ms      on ms.id_makanan    = dp.id_makanan
+ where p.status_permintaan in ('Disetujui','Selesai');
+
+-- Rating penyedia untuk publik: hanya angka agregat (tanpa komentar/data pribadi),
+-- jadi semua pengunjung melihat rating yang sama.
+create or replace view v_rating_penyedia as
+select p.id_penyedia,
+       round(avg(u.rating)::numeric, 1) as rata_rating,
+       count(*)::int                    as jumlah_ulasan
+  from ulasan u
+  join permintaan p on p.id_permintaan = u.id_permintaan
+ group by p.id_penyedia;
+
+-- Jarak (km) antara dua titik di permukaan bumi, rumus haversine (R = 6371 km).
+create or replace function fr_jarak_km(lat1 numeric, lon1 numeric, lat2 numeric, lon2 numeric)
+returns numeric
+language sql immutable as $$
+  select case when lat1 is null or lon1 is null or lat2 is null or lon2 is null then null
+         else round((6371 * 2 * asin(sqrt(
+                power(sin(radians(lat2 - lat1) / 2), 2)
+              + cos(radians(lat1)) * cos(radians(lat2)) * power(sin(radians(lon2 - lon1) / 2), 2))))::numeric, 2)
+         end
+$$;
+
+-- Titik lokasi akun yang sedang masuk (penyedia, shelter, atau pembeli).
+create or replace function fr_lokasi_saya(out lat numeric, out lng numeric)
+language sql stable security definer set search_path = public as $$
+  select coalesce(pm.latitude, fs.latitude, pb.latitude), coalesce(pm.longitude, fs.longitude, pb.longitude)
+    from pengguna p
+    left join penyedia_makanan pm on pm.id_penyedia = p.id_penyedia
+    left join food_shelter     fs on fs.id_shelter  = p.id_shelter
+    left join pembeli          pb on pb.id_pembeli  = p.id_pembeli
+   where p.user_id = auth.uid()
+$$;
+
+-- Jarak setiap makanan yang masih bisa dipesan, diurutkan dari yang terdekat.
+-- Tanpa argumen: dari lokasi akun yang masuk. Dengan p_lat/p_lng: dari titik itu
+-- (dipakai tamu yang membagikan lokasinya). Tanpa lokasi sama sekali: tidak ada baris.
+create or replace function fn_jarak_etalase(p_lat numeric default null, p_lng numeric default null)
+returns table (id_makanan integer, jarak_km numeric)
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_lat numeric := p_lat;
+  v_lng numeric := p_lng;
+begin
+  if v_lat is null or v_lng is null then
+    select l.lat, l.lng into v_lat, v_lng from fr_lokasi_saya() l;
+  end if;
+  if v_lat is null or v_lng is null then return; end if;
+  return query
+    select ms.id_makanan, fr_jarak_km(v_lat, v_lng, pm.latitude, pm.longitude)
+      from makanan_sisa ms join penyedia_makanan pm using (id_penyedia)
+     where ms.stok_tersedia > 0 and ms.batas_ambil > now()
+       and pm.aktif and pm.status_verifikasi = 'Terverifikasi' and pm.latitude is not null
+     order by 2, ms.batas_ambil;
+end $$;
+
+
+-- =====================================================================
+-- 3. FUNGSI BANTU PERAN
+--    SECURITY DEFINER agar kebijakan RLS bisa membaca pengguna tanpa
+--    terjebak rekursi RLS pada tabel pengguna itu sendiri.
+-- =====================================================================
+create or replace function fr_peran() returns text
+language sql stable security definer set search_path = public as $$
+  select peran from pengguna where user_id = auth.uid()
+$$;
+create or replace function fr_penyedia() returns integer
+language sql stable security definer set search_path = public as $$
+  select id_penyedia from pengguna where user_id = auth.uid() and peran = 'Penyedia'
+$$;
+create or replace function fr_shelter() returns integer
+language sql stable security definer set search_path = public as $$
+  select id_shelter from pengguna where user_id = auth.uid() and peran = 'Shelter'
+$$;
+create or replace function fr_pembeli() returns integer
+language sql stable security definer set search_path = public as $$
+  select id_pembeli from pengguna where user_id = auth.uid() and peran = 'Pembeli'
+$$;
+create or replace function fr_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from pengguna where user_id = auth.uid() and peran = 'Admin')
+$$;
+
+
+-- =====================================================================
+-- 4. ONBOARDING
+-- =====================================================================
+-- 4a. Pembuat profil (dipakai trigger & RPC). Hanya peran Penyedia/Shelter/
+--     Pembeli yang boleh dibuat sendiri; Admin hanya lewat penautan akun demo.
+create or replace function fr_buat_profil(p_user uuid, p_email text, p_meta jsonb)
+returns pengguna
+language plpgsql security definer set search_path = public as $$
+declare
+  v_peran text := p_meta->>'peran';
+  v_pen   integer;
+  v_shl   integer;
+  v_pbl   integer;
+  v_row   pengguna;
+  -- Titik peta dari formulir pendaftaran (boleh kosong, harus berpasangan)
+  v_lat   numeric := case when nullif(p_meta->>'latitude', '')  is not null and nullif(p_meta->>'longitude', '') is not null
+                           then (p_meta->>'latitude')::numeric end;
+  v_lng   numeric := case when v_lat is not null then (p_meta->>'longitude')::numeric end;
+begin
+  if exists (select 1 from pengguna where user_id = p_user) then
+    raise exception 'Akun ini sudah memiliki profil';
+  end if;
+
+  if v_peran = 'Penyedia' then
+    insert into penyedia_makanan (nama_usaha, jenis_usaha, alamat, no_telp, email_penyedia, latitude, longitude)
+    values (nullif(trim(p_meta->>'nama_usaha'),''), nullif(trim(p_meta->>'jenis_usaha'),''),
+            nullif(trim(p_meta->>'alamat'),''),     nullif(trim(p_meta->>'no_telp'),''),
+            lower(p_email), v_lat, v_lng)
+    returning id_penyedia into v_pen;
+
+    insert into pengguna (user_id, peran, id_penyedia, nama_lengkap, email)
+    values (p_user, 'Penyedia', v_pen,
+            coalesce(nullif(trim(p_meta->>'nama_lengkap'),''), p_meta->>'nama_usaha'), lower(p_email))
+    returning * into v_row;
+
+  elsif v_peran = 'Shelter' then
+    insert into food_shelter (nama_shelter, alamat, telp_shelter, penanggung_jawab, latitude, longitude)
+    values (nullif(trim(p_meta->>'nama_shelter'),''), nullif(trim(p_meta->>'alamat'),''),
+            nullif(trim(p_meta->>'telp_shelter'),''), nullif(trim(p_meta->>'penanggung_jawab'),''), v_lat, v_lng)
+    returning id_shelter into v_shl;
+
+    insert into pengguna (user_id, peran, id_shelter, nama_lengkap, email)
+    values (p_user, 'Shelter', v_shl,
+            coalesce(nullif(trim(p_meta->>'nama_lengkap'),''), p_meta->>'penanggung_jawab'), lower(p_email))
+    returning * into v_row;
+
+  elsif v_peran = 'Pembeli' then
+    insert into pembeli (nama_pembeli, telp_pembeli, alamat, latitude, longitude)
+    values (coalesce(nullif(trim(p_meta->>'nama_pembeli'),''), nullif(trim(p_meta->>'nama_lengkap'),'')),
+            nullif(trim(p_meta->>'telp_pembeli'),''), nullif(trim(p_meta->>'alamat'),''), v_lat, v_lng)
+    returning id_pembeli into v_pbl;
+
+    insert into pengguna (user_id, peran, id_pembeli, nama_lengkap, email)
+    values (p_user, 'Pembeli', v_pbl,
+            coalesce(nullif(trim(p_meta->>'nama_pembeli'),''), nullif(trim(p_meta->>'nama_lengkap'),'')), lower(p_email))
+    returning * into v_row;
+  else
+    raise exception 'Peran harus Penyedia, Shelter, atau Pembeli';
+  end if;
+
+  return v_row;
+end $$;
+
+-- 4b. Trigger pada auth.users: berjalan saat pendaftaran.
+create or replace function fr_pengguna_baru() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.raw_user_meta_data ? 'peran' then
+    -- Pendaftaran dari aplikasi. Jika data organisasi ditolak (mis. nomor
+    -- telepon sudah dipakai), akun tetap dibuat tanpa profil; aplikasi lalu
+    -- menampilkan formulir "Lengkapi profil" dengan pesan error yang jelas.
+    -- (Error di sini akan disembunyikan Supabase sebagai "Database error".)
+    begin
+      perform fr_buat_profil(new.id, new.email, new.raw_user_meta_data);
+    exception when others then
+      raise warning 'Profil Food Rescue belum dibuat untuk %: %', new.email, sqlerrm;
+    end;
+  else
+    -- Dibuat dari Dashboard (tanpa metadata): tautkan ke baris pengguna
+    -- contoh dengan email yang sama, bila ada dan belum tertaut.
+    update pengguna set user_id = new.id
+     where lower(email) = lower(new.email) and user_id is null;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists tg_fr_pengguna_baru on auth.users;
+create trigger tg_fr_pengguna_baru after insert on auth.users
+for each row execute function fr_pengguna_baru();
+
+-- 4c. RPC untuk akun yang sudah ada sebelum trigger ini dipasang,
+--     atau yang mendaftar tanpa data organisasi.
+create or replace function fn_lengkapi_profil(p_data jsonb)
+returns pengguna
+language plpgsql security definer set search_path = public as $$
+declare v_email text;
+begin
+  if auth.uid() is null then raise exception 'Harus masuk terlebih dahulu'; end if;
+  select email into v_email from auth.users where id = auth.uid();
+  return fr_buat_profil(auth.uid(), v_email, p_data);
+end $$;
+
+
+-- =====================================================================
+-- 5. RPC ALUR KERJA
+--    Semua perubahan status lewat fungsi ini. Tiap fungsi memeriksa
+--    peran & kepemilikan, lalu bekerja dalam satu transaksi.
+-- =====================================================================
+
+-- 5a. Persetujuan (penyedia). Versi baru menerima jumlah per baris:
+--     p_jumlah = {"<id_detail>": <jumlah disetujui>, ...}  (opsional)
+--     Mengembalikan {"total": n, "dibatasi": [ {nama, diminta, diminta_setuju, disetujui} ]}
+drop function if exists fn_setujui_permintaan(int);
+create or replace function fn_setujui_permintaan(p_id_permintaan int, p_jumlah jsonb default null)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  d           record;
+  v_pen       integer;
+  v_mau       integer;
+  v_setuju    integer;
+  v_total     integer := 0;
+  v_porsi     integer := 0;
+  v_batas     jsonb   := '[]'::jsonb;
+  v_jadwal    timestamptz;
+  v_pengambil varchar(255);
+begin
+  select id_penyedia into v_pen from permintaan
+   where id_permintaan = p_id_permintaan and status_permintaan = 'Menunggu'
+   for update;
+  if not found then
+    raise exception 'Permintaan % tidak ada atau sudah diproses', p_id_permintaan;
+  end if;
+  -- coalesce penting: untuk non-penyedia fr_penyedia() = NULL, dan
+  -- NOT (false OR NULL) = NULL, yang oleh IF dianggap "tidak" -> lolos.
+  if not coalesce(fr_admin() or v_pen = fr_penyedia(), false) then
+    raise exception 'Hanya penyedia tujuan yang boleh menyetujui permintaan ini';
+  end if;
+
+  for d in
+    select dp.id_detail, dp.id_makanan, dp.jumlah_diminta, dp.harga_satuan,
+           ms.stok_tersedia, ms.batas_ambil, ms.nama_makanan
+      from detail_permintaan dp
+      join makanan_sisa ms on ms.id_makanan = dp.id_makanan
+     where dp.id_permintaan = p_id_permintaan
+     order by dp.id_makanan
+       for update of ms
+  loop
+    v_mau := coalesce((p_jumlah ->> d.id_detail::text)::int, d.jumlah_diminta);
+    v_mau := greatest(0, least(v_mau, d.jumlah_diminta));
+    v_setuju := case when now() > d.batas_ambil then 0
+                     else least(v_mau, d.stok_tersedia) end;
+
+    if v_setuju < v_mau then
+      v_batas := v_batas || jsonb_build_object(
+        'nama', d.nama_makanan, 'diminta', d.jumlah_diminta,
+        'diminta_setuju', v_mau, 'disetujui', v_setuju,
+        'alasan', case when now() > d.batas_ambil then 'batas ambil lewat' else 'stok kurang' end);
+    end if;
+
+    update makanan_sisa set stok_tersedia = stok_tersedia - v_setuju where id_makanan = d.id_makanan;
+    update detail_permintaan set jumlah_disetujui = v_setuju where id_detail = d.id_detail;
+    v_total := v_total + v_setuju * d.harga_satuan;
+    v_porsi := v_porsi + v_setuju;
+  end loop;
+
+  if v_porsi = 0 then
+    raise exception 'Tidak ada porsi yang bisa disetujui (stok habis atau batas ambil lewat). Tolak permintaan ini.';
+  end if;
+
+  select min(ms.batas_ambil) into v_jadwal
+    from detail_permintaan dp join makanan_sisa ms using (id_makanan)
+   where dp.id_permintaan = p_id_permintaan and dp.jumlah_disetujui > 0;
+
+  select coalesce(fs.penanggung_jawab, pb.nama_pembeli) into v_pengambil
+    from permintaan p
+    left join food_shelter fs on fs.id_shelter = p.id_shelter
+    left join pembeli      pb on pb.id_pembeli = p.id_pembeli
+   where p.id_permintaan = p_id_permintaan;
+
+  update permintaan set status_permintaan = 'Disetujui', diproses_pada = now()
+   where id_permintaan = p_id_permintaan;
+
+  insert into pembayaran (id_permintaan, metode_pembayaran, status_pembayaran, total_bayar)
+  values (p_id_permintaan, 'QRIS', 'Menunggu', v_total);
+
+  insert into pengambilan (id_permintaan, waktu_dijadwalkan, nama_pengambil)
+  values (p_id_permintaan, v_jadwal, v_pengambil);
+
+  return jsonb_build_object('total', v_total, 'porsi', v_porsi, 'dibatasi', v_batas);
+end $$;
+
+-- 5b. Penolakan (penyedia)
+create or replace function fn_tolak_permintaan(p_id_permintaan int, p_alasan text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare v_pen integer;
+begin
+  select id_penyedia into v_pen from permintaan where id_permintaan = p_id_permintaan;
+  if not coalesce(fr_admin() or v_pen = fr_penyedia(), false) then
+    raise exception 'Hanya penyedia tujuan yang boleh menolak permintaan ini';
+  end if;
+  if coalesce(trim(p_alasan), '') = '' then raise exception 'Alasan penolakan wajib diisi'; end if;
+  update permintaan
+     set status_permintaan = 'Ditolak', alasan_tolak = trim(p_alasan), diproses_pada = now()
+   where id_permintaan = p_id_permintaan and status_permintaan = 'Menunggu';
+  if not found then
+    raise exception 'Permintaan % tidak ada atau sudah diproses', p_id_permintaan;
+  end if;
+end $$;
+
+-- 5c. Pembatalan (pemesan: shelter atau pembeli, hanya selagi Menunggu)
+create or replace function fn_batalkan_permintaan(p_id_permintaan int)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update permintaan set status_permintaan = 'Dibatalkan', diproses_pada = now()
+   where id_permintaan = p_id_permintaan and status_permintaan = 'Menunggu'
+     and (id_shelter = fr_shelter() or id_pembeli = fr_pembeli() or fr_admin());
+  if not found then
+    raise exception 'Hanya permintaan milikmu yang masih menunggu yang bisa dibatalkan';
+  end if;
+end $$;
+
+-- 5d. Pemesan (shelter atau pembeli) mengirim bukti bayar
+create or replace function fn_ajukan_pembayaran(p_id_permintaan int, p_metode text, p_referensi text)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_metode not in ('QRIS','Transfer Bank') then
+    raise exception 'Metode pembayaran harus QRIS atau Transfer Bank';
+  end if;
+  if coalesce(trim(p_referensi), '') = '' then
+    raise exception 'Nomor referensi pembayaran wajib diisi';
+  end if;
+  update pembayaran b
+     set metode_pembayaran = p_metode, referensi_bayar = left(trim(p_referensi), 100), diajukan_pada = now()
+    from permintaan p
+   where b.id_permintaan = p.id_permintaan and p.id_permintaan = p_id_permintaan
+     and (p.id_shelter = fr_shelter() or p.id_pembeli = fr_pembeli() or fr_admin())
+     and p.status_permintaan = 'Disetujui' and b.status_pembayaran = 'Menunggu';
+  if not found then
+    raise exception 'Pembayaran tidak bisa diajukan untuk permintaan ini';
+  end if;
+end $$;
+
+-- 5e. Penyedia memverifikasi pembayaran
+create or replace function fn_konfirmasi_pembayaran(p_id_permintaan int)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update pembayaran b
+     set status_pembayaran = 'Lunas', tgl_pembayaran = now()
+    from permintaan p
+   where b.id_permintaan = p.id_permintaan and p.id_permintaan = p_id_permintaan
+     and (p.id_penyedia = fr_penyedia() or fr_admin())
+     and b.status_pembayaran = 'Menunggu' and b.diajukan_pada is not null;
+  if not found then
+    raise exception 'Belum ada bukti pembayaran yang bisa diverifikasi';
+  end if;
+end $$;
+
+-- 5f. Pemesan menjadwalkan jemput (paling lambat di batas ambil makanan)
+create or replace function fn_jadwalkan_pengambilan(p_id_permintaan int, p_waktu timestamptz, p_nama text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare v_maks timestamptz;
+begin
+  if coalesce(trim(p_nama), '') = '' then raise exception 'Nama pengambil wajib diisi'; end if;
+  if p_waktu < now() - interval '5 minutes' then raise exception 'Waktu jemput tidak boleh di masa lalu'; end if;
+
+  select min(ms.batas_ambil) into v_maks
+    from detail_permintaan dp join makanan_sisa ms using (id_makanan)
+   where dp.id_permintaan = p_id_permintaan and dp.jumlah_disetujui > 0;
+  if p_waktu > v_maks then
+    raise exception 'Waktu jemput melewati batas ambil makanan (%)',
+      to_char(v_maks at time zone 'Asia/Jakarta', 'DD Mon HH24:MI') || ' WIB';
+  end if;
+
+  update pengambilan ag
+     set waktu_dijadwalkan = p_waktu, nama_pengambil = left(trim(p_nama), 255), jadwal_dikonfirmasi = true
+    from permintaan p, pembayaran b
+   where ag.id_permintaan = p.id_permintaan and b.id_permintaan = p.id_permintaan
+     and p.id_permintaan = p_id_permintaan
+     and (p.id_shelter = fr_shelter() or p.id_pembeli = fr_pembeli() or fr_admin())
+     and b.status_pembayaran = 'Lunas' and ag.status_pengambilan = 'Dijadwalkan';
+  if not found then
+    raise exception 'Jadwal hanya bisa diatur setelah pembayaran lunas';
+  end if;
+end $$;
+
+-- 5g. Penyedia menandai makanan sudah diambil
+create or replace function fn_selesaikan_pengambilan(p_id_permintaan int)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update pengambilan ag set status_pengambilan = 'Selesai'
+    from permintaan p
+   where ag.id_permintaan = p.id_permintaan and p.id_permintaan = p_id_permintaan
+     and (p.id_penyedia = fr_penyedia() or fr_admin())
+     and ag.status_pengambilan = 'Dijadwalkan';
+  if not found then
+    raise exception 'Pengambilan tidak ditemukan atau sudah selesai';
+  end if;
+end $$;
+
+-- 5g2. Status akhir tidak boleh berubah lagi (Kedaluwarsa juga final).
+create or replace function trg_kunci_status_permintaan() returns trigger language plpgsql as $$
+begin
+  if old.status_permintaan in ('Ditolak','Dibatalkan','Selesai','Kedaluwarsa')
+     and new.status_permintaan <> old.status_permintaan then
+    raise exception 'Status % bersifat final', old.status_permintaan;
+  end if;
+  return new;
+end $$;
+
+-- 5h. Trigger lama dijalankan sebagai pemilik agar tetap bisa memperbarui
+--     tabel lain di bawah RLS.
+alter function trg_selesaikan_pengambilan() security definer set search_path = public;
+alter function trg_ulasan_hanya_selesai()   security definer set search_path = public;
+alter function trg_kunci_status_permintaan() set search_path = public;
+
+-- 5i. Distribusi tidak boleh melebihi porsi yang diambil
+create or replace function trg_batas_distribusi() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_ambil integer; v_sudah integer;
+begin
+  if not exists (select 1 from pengambilan
+                  where id_pengambilan = new.id_pengambilan and status_pengambilan = 'Selesai') then
+    raise exception 'Distribusi hanya bisa dicatat setelah makanan diambil';
+  end if;
+  select coalesce(sum(dp.jumlah_disetujui), 0) into v_ambil
+    from pengambilan ag join detail_permintaan dp using (id_permintaan)
+   where ag.id_pengambilan = new.id_pengambilan;
+  select coalesce(sum(jumlah_porsi), 0) into v_sudah
+    from riwayat_distribusi where id_pengambilan = new.id_pengambilan
+     and id_riwayat is distinct from new.id_riwayat;
+  if v_sudah + new.jumlah_porsi > v_ambil then
+    raise exception 'Porsi dibagikan (%) melebihi sisa porsi yang diambil (%)',
+      new.jumlah_porsi, v_ambil - v_sudah;
+  end if;
+  return new;
+end $$;
+drop trigger if exists tg_batas_distribusi on riwayat_distribusi;
+create trigger tg_batas_distribusi before insert or update on riwayat_distribusi
+for each row execute function trg_batas_distribusi();
+
+-- 5j. ATURAN BISNIS (semua ditegakkan di database, tidak bisa dilewati lewat API)
+--     Pesan error diawali "ATURAN:" supaya aplikasi bisa menampilkannya apa adanya.
+
+-- Versi lama (batas khusus pembeli) diganti oleh versi umum di bawah.
+drop trigger  if exists tg_batas_pembeli on detail_permintaan;
+drop function if exists trg_batas_pembeli();
+drop function if exists fn_batas_pembeli();
+drop function if exists fr_porsi_pembeli_hari(int, date, int);
+drop function if exists fr_aturan_pembeli();
+
+-- 5j-1. Batas pemesanan per peran. Ubah angkanya HANYA di sini;
+--       trigger dan aplikasi membacanya dari fungsi ini.
+create or replace function fr_aturan_batas() returns jsonb
+language sql immutable as $$
+  select jsonb_build_object(
+    'Pembeli', jsonb_build_object('per_permintaan', 5,  'per_hari', 10),
+    'Shelter', jsonb_build_object('per_permintaan', 50, 'per_hari', 50))
+$$;
+
+-- Porsi yang sudah dipesan satu pemesan pada hari (WIB) tertentu.
+-- Permintaan yang ditolak, dibatalkan, atau kedaluwarsa tidak dihitung.
+create or replace function fr_porsi_hari(p_shelter int, p_pembeli int, p_hari date, p_kecuali_detail int default null)
+returns integer
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(dp.jumlah_diminta), 0)::int
+    from detail_permintaan dp join permintaan p using (id_permintaan)
+   where ((p_shelter is not null and p.id_shelter = p_shelter)
+       or (p_pembeli is not null and p.id_pembeli = p_pembeli))
+     and p.status_permintaan not in ('Ditolak', 'Dibatalkan', 'Kedaluwarsa')
+     and (p.tgl_permintaan at time zone 'Asia/Jakarta')::date = p_hari
+     and dp.id_detail is distinct from p_kecuali_detail
+$$;
+
+-- 5j-2. Pemesan & penyedia harus aktif dan terverifikasi saat permintaan dibuat.
+create or replace function trg_cek_permintaan() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v record;
+begin
+  if new.id_shelter is not null then
+    select aktif, status_verifikasi into v from food_shelter where id_shelter = new.id_shelter;
+    if not v.aktif then
+      raise exception 'ATURAN: Akun shelter ini sedang dinonaktifkan admin, jadi belum bisa memesan.';
+    elsif v.status_verifikasi = 'Menunggu' then
+      raise exception 'ATURAN: Shelter belum diverifikasi admin. Pemesanan terbuka setelah verifikasi disetujui.';
+    elsif v.status_verifikasi = 'Ditolak' then
+      raise exception 'ATURAN: Verifikasi shelter ditolak. Perbarui data di halaman Profil untuk mengajukan ulang.';
+    end if;
+  end if;
+  if new.id_pembeli is not null then
+    select aktif into v from pembeli where id_pembeli = new.id_pembeli;
+    if not v.aktif then
+      raise exception 'ATURAN: Akun pembeli ini sedang dinonaktifkan admin, jadi belum bisa memesan.';
+    end if;
+  end if;
+  select aktif, status_verifikasi into v from penyedia_makanan where id_penyedia = new.id_penyedia;
+  if not v.aktif or v.status_verifikasi <> 'Terverifikasi' then
+    raise exception 'ATURAN: Penyedia ini sedang tidak menerima pesanan.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists tg_cek_permintaan on permintaan;
+create trigger tg_cek_permintaan before insert on permintaan
+for each row execute function trg_cek_permintaan();
+
+-- 5j-3. Item pesanan: makanan harus masih bisa dipesan, dan total porsi
+--       tidak melewati batas per permintaan / per hari pemesan.
+create or replace function trg_cek_detail() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  p        record;
+  m        record;
+  v_peran  text;
+  v_batas  jsonb;
+  v_di_ini integer;
+  v_hari   integer;
+begin
+  select id_shelter, id_pembeli, status_permintaan,
+         (tgl_permintaan at time zone 'Asia/Jakarta')::date as hari
+    into p from permintaan where id_permintaan = new.id_permintaan;
+  if p.status_permintaan <> 'Menunggu' then
+    return new;                              -- koreksi data lama oleh admin: tidak dicek ulang
+  end if;
+
+  select ms.nama_makanan, ms.stok_tersedia, ms.batas_ambil, pm.aktif, pm.status_verifikasi
+    into m from makanan_sisa ms join penyedia_makanan pm using (id_penyedia)
+   where ms.id_makanan = new.id_makanan;
+  if not m.aktif or m.status_verifikasi <> 'Terverifikasi' then
+    raise exception 'ATURAN: % tidak bisa dipesan karena penyedianya sedang tidak aktif.', m.nama_makanan;
+  elsif m.batas_ambil <= now() then
+    raise exception 'ATURAN: Batas ambil % sudah lewat.', m.nama_makanan;
+  elsif m.stok_tersedia <= 0 then
+    raise exception 'ATURAN: % sudah habis.', m.nama_makanan;
+  elsif new.jumlah_diminta > m.stok_tersedia then
+    raise exception 'ATURAN: Stok % tinggal % porsi.', m.nama_makanan, m.stok_tersedia;
+  end if;
+
+  v_peran := case when p.id_pembeli is not null then 'Pembeli' else 'Shelter' end;
+  v_batas := fr_aturan_batas() -> v_peran;
+
+  -- Kunci baris pemesan agar dua permintaan bersamaan tidak lolos bersama.
+  if p.id_pembeli is not null then
+    perform 1 from pembeli where id_pembeli = p.id_pembeli for update;
+  else
+    perform 1 from food_shelter where id_shelter = p.id_shelter for update;
+  end if;
+
+  select coalesce(sum(jumlah_diminta), 0) into v_di_ini
+    from detail_permintaan
+   where id_permintaan = new.id_permintaan and id_detail is distinct from new.id_detail;
+  if v_di_ini + new.jumlah_diminta > (v_batas->>'per_permintaan')::int then
+    raise exception 'ATURAN: % maksimal % porsi per permintaan (diminta %).',
+      v_peran, v_batas->>'per_permintaan', v_di_ini + new.jumlah_diminta;
+  end if;
+
+  v_hari := fr_porsi_hari(p.id_shelter, p.id_pembeli, p.hari, new.id_detail);
+  if v_hari + new.jumlah_diminta > (v_batas->>'per_hari')::int then
+    raise exception 'ATURAN: % maksimal % porsi per hari. Sisa kuota hari ini % porsi.',
+      v_peran, v_batas->>'per_hari', greatest((v_batas->>'per_hari')::int - v_hari, 0);
+  end if;
+  return new;
+end $$;
+drop trigger if exists tg_cek_detail on detail_permintaan;
+create trigger tg_cek_detail before insert or update of jumlah_diminta, id_makanan on detail_permintaan
+for each row execute function trg_cek_detail();
+
+-- RPC untuk aplikasi: batas & kuota pemesan yang sedang masuk hari ini.
+create or replace function fn_batas_pemesan() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_peran text := fr_peran();
+  v_batas jsonb;
+  v_pakai integer;
+begin
+  if v_peran not in ('Pembeli', 'Shelter') then return fr_aturan_batas(); end if;
+  v_batas := fr_aturan_batas() -> v_peran;
+  v_pakai := fr_porsi_hari(fr_shelter(), fr_pembeli(), (now() at time zone 'Asia/Jakarta')::date);
+  return v_batas || jsonb_build_object(
+    'peran', v_peran, 'terpakai_hari_ini', v_pakai,
+    'sisa_hari_ini', greatest((v_batas->>'per_hari')::int - v_pakai, 0));
+end $$;
+
+-- 5j-4. Aturan waktu makanan (sebelumnya hanya di aplikasi):
+--       batas ambil 30 menit s.d. 24 jam dari sekarang, kedaluwarsa tidak
+--       sebelum batas ambil dan paling lama 48 jam. Penyedia juga harus aktif
+--       dan terverifikasi untuk memasang makanan.
+create or replace function trg_cek_makanan() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v record;
+begin
+  -- Harga shelter tidak diisi: 50% dari harga rescue, dibulatkan ke Rp500.
+  if new.harga_shelter is null then
+    new.harga_shelter := least(new.harga_diskon, (round(new.harga_diskon * 0.5 / 500) * 500)::int);
+  end if;
+  if tg_op = 'INSERT' and auth.uid() is not null and not coalesce(fr_admin(), false) then
+    select aktif, status_verifikasi into v from penyedia_makanan where id_penyedia = new.id_penyedia;
+    if not v.aktif then
+      raise exception 'ATURAN: Usahamu sedang dinonaktifkan admin, jadi belum bisa memasang makanan.';
+    elsif v.status_verifikasi <> 'Terverifikasi' then
+      raise exception 'ATURAN: Usahamu belum diverifikasi admin. Makanan bisa dipasang setelah verifikasi disetujui.';
+    end if;
+  end if;
+  if tg_op = 'INSERT' or new.batas_ambil is distinct from old.batas_ambil
+                      or new.waktu_kadaluarsa is distinct from old.waktu_kadaluarsa then
+    if new.batas_ambil < now() + interval '29 minutes' then
+      raise exception 'ATURAN: Batas ambil minimal 30 menit dari sekarang.';
+    elsif new.batas_ambil > now() + interval '24 hours 1 minute' then
+      raise exception 'ATURAN: Batas ambil maksimal 24 jam dari sekarang.';
+    elsif new.waktu_kadaluarsa < new.batas_ambil then
+      raise exception 'ATURAN: Waktu kedaluwarsa tidak boleh lebih awal dari batas ambil.';
+    elsif new.waktu_kadaluarsa > now() + interval '48 hours 1 minute' then
+      raise exception 'ATURAN: Waktu kedaluwarsa maksimal 2 hari (48 jam) dari sekarang.';
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists tg_cek_makanan on makanan_sisa;
+create trigger tg_cek_makanan before insert or update on makanan_sisa
+for each row execute function trg_cek_makanan();
+
+-- 5j-5. Profil mitra: pemilik boleh mengubah datanya sendiri, tapi status
+--       aktif dan verifikasi hanya diubah admin. Shelter/penyedia yang ditolak
+--       lalu memperbaiki datanya otomatis kembali ke antrean verifikasi.
+create or replace function trg_lindungi_mitra() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(fr_admin(), false) or auth.uid() is null then
+    if new.status_verifikasi is distinct from old.status_verifikasi then
+      new.diverifikasi_pada := case when new.status_verifikasi = 'Menunggu' then null else now() end;
+    end if;
+    return new;
+  end if;
+  new.aktif := old.aktif;
+  new.diverifikasi_pada := old.diverifikasi_pada;
+  if old.status_verifikasi = 'Ditolak' then
+    new.status_verifikasi := 'Menunggu';     -- data diperbaiki -> ajukan ulang
+    new.catatan_verifikasi := null;
+  else
+    new.status_verifikasi := old.status_verifikasi;
+    new.catatan_verifikasi := old.catatan_verifikasi;
+  end if;
+  if tg_table_name = 'penyedia_makanan' then
+    new.email_penyedia := old.email_penyedia;   -- email login dikelola Supabase Auth
+  end if;
+  return new;
+end $$;
+drop trigger if exists tg_lindungi_mitra on penyedia_makanan;
+create trigger tg_lindungi_mitra before update on penyedia_makanan
+for each row execute function trg_lindungi_mitra();
+drop trigger if exists tg_lindungi_mitra on food_shelter;
+create trigger tg_lindungi_mitra before update on food_shelter
+for each row execute function trg_lindungi_mitra();
+
+create or replace function trg_lindungi_pembeli() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not coalesce(fr_admin(), false) and auth.uid() is not null then
+    new.aktif := old.aktif;
+  end if;
+  return new;
+end $$;
+drop trigger if exists tg_lindungi_pembeli on pembeli;
+create trigger tg_lindungi_pembeli before update on pembeli
+for each row execute function trg_lindungi_pembeli();
+
+-- 5j-6. Kedaluwarsa otomatis. Dijalankan pg_cron tiap 15 menit dan oleh
+--       aplikasi saat memuat data (aman dipanggil siapa saja: hanya menutup
+--       permintaan yang memang sudah lewat waktunya).
+--   a) Menunggu, tapi semua makanannya sudah lewat batas ambil.
+--   b) Disetujui, bukti bayar belum dikirim, dan batas ambil sudah lewat:
+--      stok yang dicadangkan dikembalikan, tagihan Gagal, pengambilan Batal.
+create or replace function fn_kedaluwarsakan_permintaan()
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  v_ids  integer[];
+  v_n    integer := 0;
+begin
+  update permintaan p
+     set status_permintaan = 'Kedaluwarsa', diproses_pada = now()
+   where p.status_permintaan = 'Menunggu'
+     and p.tgl_permintaan < now() - interval '1 minute'
+     and not exists (select 1 from detail_permintaan dp join makanan_sisa ms using (id_makanan)
+                      where dp.id_permintaan = p.id_permintaan and ms.batas_ambil > now());
+  get diagnostics v_n = row_count;
+
+  select array_agg(p.id_permintaan) into v_ids
+    from permintaan p
+    join pembayaran  b  on b.id_permintaan  = p.id_permintaan
+    join pengambilan ag on ag.id_permintaan = p.id_permintaan
+   where p.status_permintaan = 'Disetujui'
+     and b.status_pembayaran = 'Menunggu' and b.diajukan_pada is null
+     and ag.waktu_dijadwalkan < now();
+
+  if v_ids is not null then
+    perform 1 from permintaan where id_permintaan = any(v_ids) for update;
+    update makanan_sisa ms
+       set stok_tersedia = least(ms.stok_awal, ms.stok_tersedia + k.jml)
+      from (select id_makanan, sum(jumlah_disetujui)::int as jml
+              from detail_permintaan where id_permintaan = any(v_ids) group by id_makanan) k
+     where ms.id_makanan = k.id_makanan;
+    update pembayaran  set status_pembayaran  = 'Gagal' where id_permintaan = any(v_ids);
+    update pengambilan set status_pengambilan = 'Batal' where id_permintaan = any(v_ids);
+    update permintaan  set status_permintaan  = 'Kedaluwarsa', diproses_pada = now()
+     where id_permintaan = any(v_ids);
+    v_n := v_n + array_length(v_ids, 1);
+  end if;
+  return v_n;
+end $$;
+
+-- Jadwal otomatis tiap 15 menit (bila pg_cron tersedia).
+do $$
+begin
+  begin
+    create extension if not exists pg_cron;
+  exception when others then
+    raise notice 'pg_cron tidak tersedia; kedaluwarsa tetap dijalankan aplikasi saat memuat data.';
+    return;
+  end;
+  perform cron.schedule('kedaluwarsakan-permintaan', '*/15 * * * *', 'select public.fn_kedaluwarsakan_permintaan()');
+exception when others then
+  raise notice 'Jadwal pg_cron gagal dibuat (%); kedaluwarsa tetap dijalankan aplikasi.', sqlerrm;
+end $$;
+
+-- =====================================================================
+-- 6. HAK AKSES
+-- =====================================================================
+-- Mulai dari nol, lalu buka seperlunya. RLS tetap menyaring baris.
+revoke all on all tables    in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+revoke execute on all functions in schema public from anon, authenticated, public;
+
+grant usage on schema public to anon, authenticated;
+
+-- Publik (halaman depan, belum masuk)
+grant select on penyedia_makanan, makanan_sisa             to anon;
+grant select on v_makanan_tersedia, v_dampak_rescue, v_rating_penyedia to anon;
+
+-- Pengguna yang sudah masuk; RLS menentukan baris mana yang boleh.
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant select on v_makanan_tersedia, v_permintaan_ringkas, v_dampak_rescue, v_rating_penyedia to authenticated;
+
+-- pengguna: hanya nama yang boleh diubah sendiri (peran & tautan terkunci)
+revoke update on pengguna from authenticated;
+grant  update (nama_lengkap) on pengguna to authenticated;
+
+-- Fungsi bantu RLS harus bisa dipanggil (mereka hanya membaca peran pemanggil)
+grant execute on function fr_peran(), fr_penyedia(), fr_shelter(), fr_pembeli(), fr_admin() to anon, authenticated;
+-- Trigger tidak dipanggil langsung, tapi pemicu butuh EXECUTE pada fungsinya
+grant execute on function trg_kunci_status_permintaan(), trg_selesaikan_pengambilan(),
+                          trg_ulasan_hanya_selesai(), trg_batas_distribusi(), trg_cek_permintaan(),
+                          trg_cek_detail(), trg_cek_makanan(), trg_lindungi_mitra(), trg_lindungi_pembeli() to authenticated;
+-- Aturan bisnis yang bisa dibaca / dipicu aplikasi
+grant execute on function fn_batas_pemesan()                                 to authenticated;
+grant execute on function fn_kedaluwarsakan_permintaan()                     to anon, authenticated;
+grant execute on function fn_jarak_etalase(numeric, numeric)                 to anon, authenticated;
+grant execute on function fr_jarak_km(numeric, numeric, numeric, numeric)    to anon, authenticated;
+-- RPC alur kerja
+grant execute on function fn_lengkapi_profil(jsonb)                          to authenticated;
+grant execute on function fn_setujui_permintaan(int, jsonb)                  to authenticated;
+grant execute on function fn_tolak_permintaan(int, text)                     to authenticated;
+grant execute on function fn_batalkan_permintaan(int)                        to authenticated;
+grant execute on function fn_ajukan_pembayaran(int, text, text)              to authenticated;
+grant execute on function fn_konfirmasi_pembayaran(int)                      to authenticated;
+grant execute on function fn_jadwalkan_pengambilan(int, timestamptz, text)   to authenticated;
+grant execute on function fn_selesaikan_pengambilan(int)                     to authenticated;
+-- fr_buat_profil & fn_tautkan_akun_demo sengaja TIDAK diberikan ke klien.
+
+
+-- =====================================================================
+-- 7. KEBIJAKAN RLS
+-- =====================================================================
+-- Hapus semua kebijakan lama (termasuk "prototipe_all_*" yang terbuka).
+do $$
+declare r record;
+begin
+  for r in select schemaname, tablename, policyname from pg_policies where schemaname = 'public'
+  loop
+    execute format('drop policy %I on %I.%I', r.policyname, r.schemaname, r.tablename);
+  end loop;
+end $$;
+
+-- Admin: akses penuh ke semua tabel
+do $$
+declare t text;
+begin
+  foreach t in array array['penyedia_makanan','food_shelter','pembeli','makanan_sisa','permintaan',
+                           'detail_permintaan','pembayaran','pengambilan','riwayat_distribusi',
+                           'pengguna','ulasan']
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format('create policy admin_semua on %I for all to authenticated
+                    using ((select fr_admin())) with check ((select fr_admin()))', t);
+  end loop;
+end $$;
+
+-- penyedia_makanan: direktori publik; pemilik mengubah profilnya
+create policy publik_baca on penyedia_makanan for select to anon, authenticated using (true);
+create policy pemilik_ubah on penyedia_makanan for update to authenticated
+  using (id_penyedia = (select fr_penyedia())) with check (id_penyedia = (select fr_penyedia()));
+
+-- food_shelter: pemilik, dan penyedia yang menerima permintaan dari shelter tsb
+create policy pemilik_baca on food_shelter for select to authenticated
+  using (id_shelter = (select fr_shelter())
+         or exists (select 1 from permintaan p
+                     where p.id_shelter = food_shelter.id_shelter
+                       and p.id_penyedia = (select fr_penyedia())));
+create policy pemilik_ubah on food_shelter for update to authenticated
+  using (id_shelter = (select fr_shelter())) with check (id_shelter = (select fr_shelter()));
+
+-- pembeli: pemilik, dan penyedia yang menerima permintaan dari pembeli tsb
+create policy pemilik_baca on pembeli for select to authenticated
+  using (id_pembeli = (select fr_pembeli())
+         or exists (select 1 from permintaan p
+                     where p.id_pembeli = pembeli.id_pembeli
+                       and p.id_penyedia = (select fr_penyedia())));
+create policy pemilik_ubah on pembeli for update to authenticated
+  using (id_pembeli = (select fr_pembeli())) with check (id_pembeli = (select fr_pembeli()));
+
+-- makanan_sisa: katalog publik; penyedia mengelola miliknya sendiri
+create policy publik_baca on makanan_sisa for select to anon, authenticated using (true);
+create policy penyedia_tambah on makanan_sisa for insert to authenticated
+  with check (id_penyedia = (select fr_penyedia()));
+create policy penyedia_ubah on makanan_sisa for update to authenticated
+  using (id_penyedia = (select fr_penyedia())) with check (id_penyedia = (select fr_penyedia()));
+create policy penyedia_hapus on makanan_sisa for delete to authenticated
+  using (id_penyedia = (select fr_penyedia()));
+
+-- permintaan: pemesan (shelter/pembeli) & penyedia tujuan bisa melihat;
+-- hanya pemesan yang membuat untuk dirinya sendiri, status awal wajib Menunggu.
+-- Perubahan status lewat RPC (bagian 5), bukan UPDATE langsung.
+create policy pihak_baca on permintaan for select to authenticated
+  using (id_shelter = (select fr_shelter()) or id_pembeli = (select fr_pembeli())
+         or id_penyedia = (select fr_penyedia()));
+create policy shelter_buat on permintaan for insert to authenticated
+  with check (id_shelter = (select fr_shelter()) and id_pembeli is null and status_permintaan = 'Menunggu'
+              and alasan_tolak is null and diproses_pada is null);
+create policy pembeli_buat on permintaan for insert to authenticated
+  with check (id_pembeli = (select fr_pembeli()) and id_shelter is null and status_permintaan = 'Menunggu'
+              and alasan_tolak is null and diproses_pada is null);
+
+-- detail_permintaan: mengikuti permintaan induk. Pemesan hanya boleh
+-- menambah baris ke permintaan miliknya yang masih Menunggu, dengan harga
+-- persis harga rescue saat ini (tidak bisa memasang harga sendiri).
+create policy pihak_baca on detail_permintaan for select to authenticated
+  using (exists (select 1 from permintaan p where p.id_permintaan = detail_permintaan.id_permintaan
+                   and (p.id_shelter = (select fr_shelter()) or p.id_pembeli = (select fr_pembeli())
+                        or p.id_penyedia = (select fr_penyedia()))));
+create policy shelter_tambah on detail_permintaan for insert to authenticated
+  with check (jumlah_disetujui = 0
+              and exists (select 1 from permintaan p where p.id_permintaan = detail_permintaan.id_permintaan
+                            and (p.id_shelter = (select fr_shelter()) or p.id_pembeli = (select fr_pembeli()))
+                            and p.status_permintaan = 'Menunggu')
+              -- Harga sesuai pemesan: shelter membayar harga_shelter, pembeli harga_diskon.
+              and harga_satuan = (select case when p.id_shelter is not null then ms.harga_shelter else ms.harga_diskon end
+                                    from makanan_sisa ms, permintaan p
+                                   where ms.id_makanan = detail_permintaan.id_makanan
+                                     and p.id_permintaan = detail_permintaan.id_permintaan));
+
+-- pembayaran & pengambilan: baca oleh kedua pihak; ubah hanya lewat RPC
+create policy pihak_baca on pembayaran for select to authenticated
+  using (exists (select 1 from permintaan p where p.id_permintaan = pembayaran.id_permintaan
+                   and (p.id_shelter = (select fr_shelter()) or p.id_pembeli = (select fr_pembeli())
+                        or p.id_penyedia = (select fr_penyedia()))));
+create policy pihak_baca on pengambilan for select to authenticated
+  using (exists (select 1 from permintaan p where p.id_permintaan = pengambilan.id_permintaan
+                   and (p.id_shelter = (select fr_shelter()) or p.id_pembeli = (select fr_pembeli())
+                        or p.id_penyedia = (select fr_penyedia()))));
+
+-- riwayat_distribusi: shelter mencatat untuk pengambilan miliknya
+create policy pihak_baca on riwayat_distribusi for select to authenticated
+  using (exists (select 1 from pengambilan ag join permintaan p using (id_permintaan)
+                  where ag.id_pengambilan = riwayat_distribusi.id_pengambilan
+                    and (p.id_shelter = (select fr_shelter()) or p.id_penyedia = (select fr_penyedia()))));
+create policy shelter_catat on riwayat_distribusi for insert to authenticated
+  with check (exists (select 1 from pengambilan ag join permintaan p using (id_permintaan)
+                       where ag.id_pengambilan = riwayat_distribusi.id_pengambilan
+                         and p.id_shelter = (select fr_shelter())));
+
+-- pengguna: hanya baris sendiri
+create policy diri_baca on pengguna for select to authenticated using (user_id = auth.uid());
+create policy diri_ubah on pengguna for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- ulasan: reputasi penyedia terbuka bagi pengguna yang masuk;
+-- pemesan menulis ulasan untuk permintaannya sendiri (trigger memastikan Selesai)
+create policy masuk_baca on ulasan for select to authenticated using (true);
+create policy shelter_tulis on ulasan for insert to authenticated
+  with check (exists (select 1 from permintaan p where p.id_permintaan = ulasan.id_permintaan
+                        and (p.id_shelter = (select fr_shelter()) or p.id_pembeli = (select fr_pembeli()))));
+
+
+-- =====================================================================
+-- 8. AKUN DEMO
+-- =====================================================================
+-- Tiga baris pengguna contoh dipakai sebagai akun demo.
+update pengguna set email = 'demo.penyedia@foodrescue.id' where id_pengguna = 1 and user_id is null;
+update pengguna set email = 'demo.shelter@foodrescue.id'  where id_pengguna = 4 and user_id is null;
+update pengguna set email = 'demo.admin@foodrescue.id'    where id_pengguna = 7 and user_id is null;
+
+-- Pembeli demo (ditambahkan bila belum ada, juga pada database lama).
+insert into pembeli (nama_pembeli, telp_pembeli)
+select 'Rina Pratiwi', '081234569001'
+ where not exists (select 1 from pembeli where telp_pembeli = '081234569001');
+
+-- Alamat & titik peta untuk data contoh (perkiraan lokasi di Malang; hanya diisi bila masih kosong).
+update pembeli set alamat = coalesce(alamat, 'Jl. Ijen No. 25, Klojen, Malang'),
+                   latitude = coalesce(latitude, -7.973500), longitude = coalesce(longitude, 112.622600)
+ where telp_pembeli = '081234569001' and latitude is null;
+update penyedia_makanan m set latitude = v.lat, longitude = v.lng
+  from (values ('Cota Slice', -7.973800, 112.633100), ('Ayam Rempah Lado Malang', -7.960400, 112.622600),
+               ('Dikichi', -7.940700, 112.621300)) as v(nama, lat, lng)
+ where m.nama_usaha = v.nama and m.latitude is null;
+update food_shelter s set latitude = v.lat, longitude = v.lng
+  from (values ('Food Shelter Malang 1', -7.957000, 112.615500), ('Food Shelter Malang 2', -7.953600, 112.609400),
+               ('Food Shelter Malang 3', -7.941100, 112.610700)) as v(nama, lat, lng)
+ where s.nama_shelter = v.nama and s.latitude is null;
+insert into pengguna (peran, id_pembeli, nama_lengkap, email)
+select 'Pembeli', pb.id_pembeli, pb.nama_pembeli, 'demo.pembeli@foodrescue.id'
+  from pembeli pb
+ where pb.telp_pembeli = '081234569001'
+   and not exists (select 1 from pengguna where email = 'demo.pembeli@foodrescue.id')
+   and not exists (select 1 from pengguna where id_pembeli = pb.id_pembeli);
+
+-- Menautkan akun Auth yang sudah ada (dibuat sebelum trigger dipasang)
+-- ke baris pengguna contoh dengan email yang sama.
+-- Hanya bisa dijalankan dari SQL Editor (tidak diberikan ke klien).
+-- Memperbaiki semua kasus: profil demo hilang (mis. akun Auth pernah dihapus,
+-- yang ikut menghapus profilnya), profil belum tertaut, atau tertaut ke akun
+-- Auth yang sudah tidak ada. Aman dijalankan berulang kali.
+drop function if exists fn_tautkan_akun_demo();
+create or replace function fn_tautkan_akun_demo()
+returns table (email text, peran text, organisasi text, akun_auth_ada boolean, tertaut boolean)
+language plpgsql security definer set search_path = public as $$
+declare
+  d record;
+  v_org integer;
+begin
+  for d in select * from (values
+      ('demo.penyedia@foodrescue.id', 'Penyedia', 'Cota Slice'),
+      ('demo.shelter@foodrescue.id',  'Shelter',  'Food Shelter Malang 1'),
+      ('demo.pembeli@foodrescue.id',  'Pembeli',  'Rina Pratiwi'),
+      ('demo.admin@foodrescue.id',    'Admin',    null)) as x(email, peran, org)
+  loop
+    -- Lepaskan tautan ke akun Auth yang sudah dihapus.
+    update pengguna p set user_id = null
+     where lower(p.email) = d.email and p.user_id is not null
+       and not exists (select 1 from auth.users u where u.id = p.user_id);
+
+    if not exists (select 1 from pengguna p where lower(p.email) = d.email) then
+      v_org := case d.peran
+        when 'Penyedia' then (select id_penyedia from penyedia_makanan where nama_usaha = d.org order by id_penyedia limit 1)
+        when 'Shelter'  then (select id_shelter  from food_shelter     where nama_shelter = d.org order by id_shelter limit 1)
+        when 'Pembeli'  then (select id_pembeli  from pembeli          where nama_pembeli = d.org order by id_pembeli limit 1)
+      end;
+      -- Organisasi demo sudah punya baris pengguna lain yang tidak tertaut: pakai baris itu.
+      update pengguna p set email = d.email
+       where p.user_id is null and p.peran = d.peran
+         and ((d.peran = 'Penyedia' and p.id_penyedia = v_org) or (d.peran = 'Shelter' and p.id_shelter = v_org)
+           or (d.peran = 'Pembeli' and p.id_pembeli = v_org) or (d.peran = 'Admin'));
+      if not found then
+        insert into pengguna (peran, id_penyedia, id_shelter, id_pembeli, nama_lengkap, email)
+        select d.peran,
+               case when d.peran = 'Penyedia' then v_org end,
+               case when d.peran = 'Shelter'  then v_org end,
+               case when d.peran = 'Pembeli'  then v_org end,
+               coalesce(d.org, 'Admin Food Rescue'), d.email
+         where d.peran = 'Admin' or v_org is not null;
+      end if;
+    end if;
+
+    -- Tautkan ke akun Auth dengan email yang sama.
+    update pengguna p set user_id = u.id
+      from auth.users u
+     where lower(u.email) = d.email and lower(p.email) = d.email and p.user_id is distinct from u.id
+       and not exists (select 1 from pengguna q where q.user_id = u.id and q.id_pengguna <> p.id_pengguna);
+  end loop;
+
+  return query
+    select x.email, x.peran,
+           coalesce(pm.nama_usaha, fs.nama_shelter, pb.nama_pembeli, '–')::text,
+           exists (select 1 from auth.users u where lower(u.email) = x.email),
+           p.user_id is not null
+      from (values ('demo.penyedia@foodrescue.id', 'Penyedia'), ('demo.shelter@foodrescue.id', 'Shelter'),
+                   ('demo.pembeli@foodrescue.id', 'Pembeli'), ('demo.admin@foodrescue.id', 'Admin')) as x(email, peran)
+      left join pengguna p on lower(p.email) = x.email
+      left join penyedia_makanan pm on pm.id_penyedia = p.id_penyedia
+      left join food_shelter fs on fs.id_shelter = p.id_shelter
+      left join pembeli pb on pb.id_pembeli = p.id_pembeli;
+end $$;
+revoke execute on function fn_tautkan_akun_demo() from public, anon, authenticated;
+
+-- Langsung tautkan akun demo yang sudah ada setiap kali file ini dijalankan.
+select * from fn_tautkan_akun_demo();
+
+-- ---------------------------------------------------------------------
+-- CARA MENGAKTIFKAN AKUN DEMO (sekali saja):
+--   1. Supabase -> Authentication -> Users -> Add user -> Create new user
+--      Buat 4 pengguna, centang "Auto Confirm User":
+--        demo.penyedia@foodrescue.id   password: (buat kata sandi sendiri)
+--        demo.shelter@foodrescue.id    password: (buat kata sandi sendiri)
+--        demo.pembeli@foodrescue.id    password: (buat kata sandi sendiri)
+--        demo.admin@foodrescue.id      password: (buat kata sandi sendiri)
+--      Trigger di atas otomatis menautkannya ke Cota Slice,
+--      Food Shelter Malang 1, pembeli Rina Pratiwi, dan Admin.
+--   2. Jika akun dibuat SEBELUM skrip ini dijalankan, jalankan:
+--        select * from fn_tautkan_akun_demo();
+--      Kolom "tertaut" harus true untuk keempatnya.
+-- ---------------------------------------------------------------------
