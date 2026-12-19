@@ -1,0 +1,2436 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Food Rescue Malang</title>
+<meta name="description" content="Platform penyelamatan makanan surplus dari restoran ke shelter sosial di Malang. SDG 2 & SDG 12.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<script>
+  // Tema terang selalu dipakai (tidak mengikuti mode gelap perangkat).
+  document.documentElement.classList.remove('dark');
+  document.documentElement.dataset.theme = 'light';
+  try { localStorage.removeItem('fr-tema'); } catch (_) {}
+</script>
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+  if (window.tailwind) tailwind.config = {
+    darkMode: 'class',
+    theme: { extend: {
+      colors: {
+        kertas:    'rgb(var(--kertas) / <alpha-value>)',
+        kartu:     'rgb(var(--kartu) / <alpha-value>)',
+        halus:     'rgb(var(--halus) / <alpha-value>)',
+        tinta:     'rgb(var(--tinta) / <alpha-value>)',
+        samar:     'rgb(var(--samar) / <alpha-value>)',
+        garis:     'rgb(var(--garis) / <alpha-value>)',
+        garistegas:'rgb(var(--garis-tegas) / <alpha-value>)',
+        sorot:     'rgb(var(--sorot) / <alpha-value>)',
+        daun:      'rgb(var(--daun) / <alpha-value>)',
+        dauntua:   'rgb(var(--daun-tua) / <alpha-value>)',
+        dauntinta: 'rgb(var(--daun-tinta) / <alpha-value>)',
+        daunteks:  'rgb(var(--daun-teks) / <alpha-value>)',
+        daunmuda:  'rgb(var(--daun-muda) / <alpha-value>)',
+        aksen:     'rgb(var(--aksen) / <alpha-value>)',
+        aksentua:  'rgb(var(--aksen-tua) / <alpha-value>)',
+        aksenmuda: 'rgb(var(--aksen-muda) / <alpha-value>)',
+        aksenteks: 'rgb(var(--aksen-teks) / <alpha-value>)',
+        ok:        'rgb(var(--ok) / <alpha-value>)',
+        okmuda:    'rgb(var(--ok-muda) / <alpha-value>)',
+        kunyit:    'rgb(var(--kunyit) / <alpha-value>)',
+        kunyitmuda:'rgb(var(--kunyit-muda) / <alpha-value>)',
+        kunyitteks:'rgb(var(--kunyit-teks) / <alpha-value>)',
+        cabai:     'rgb(var(--cabai) / <alpha-value>)',
+        cabaimuda: 'rgb(var(--cabai-muda) / <alpha-value>)',
+        cabaiteks: 'rgb(var(--cabai-teks) / <alpha-value>)'
+      },
+      fontFamily: {
+        sans:    ['"DM Sans"', 'system-ui', 'sans-serif'],
+        display: ['"DM Sans"', 'system-ui', 'sans-serif']
+      }
+    } }
+  };
+</script>
+<script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+
+<style>
+  /* Putih bersih dan oranye (hanya mode terang). Oranye #F97316 hanya untuk tombol utama, label diskon,
+     isi bar progres, dan garis tab aktif. Abu-abu #F3F3F3 untuk pil dan permukaan lembut. */
+  :root {
+    --bg-page: #FFFFFF; --bg-surface: #FFFFFF; --orange-soft: #F3F3F3;
+    --primary: #F97316; --primary-hover: #EA580C; --accent: #FB923C;
+    --text-main: #18181B; --text-muted: #71717A; --border: #E4E4E7; --border-highlight: #E4E4E7;
+
+    --kertas: 255 255 255;  --kartu: 255 255 255;  --halus: 243 243 243;
+    --tinta: 24 24 27;      --samar: 113 113 122;  --garis: 228 228 231;
+    --garis-tegas: 228 228 231;
+    --sorot: 228 228 231;
+    --daun: 249 115 22;     --daun-tua: 234 88 12;  --daun-teks: 255 255 255; --daun-muda: 243 243 243;
+    --daun-tinta: 234 88 12;
+    --aksen: 251 146 60;    --aksen-tua: 249 115 22; --aksen-muda: 243 243 243; --aksen-teks: 194 65 12;
+    --ok: 4 120 87;         --ok-muda: 236 253 245;
+    --kunyit: 234 88 12;    --kunyit-muda: 243 243 243; --kunyit-teks: 194 65 12;
+    --cabai: 220 38 38;     --cabai-muda: 254 242 242;  --cabai-teks: 185 28 28;
+  }
+  html { color-scheme: light; }
+  body { background: var(--bg-page); color: var(--text-main);
+         font-family: 'DM Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, button, input, select, textarea { font-family: 'DM Sans', system-ui, sans-serif; }
+  ::selection { background: rgb(249 115 22 / .18); color: var(--text-main); }
+  [data-lucide] { display: inline-block; flex-shrink: 0; }
+  .gulir-x { scrollbar-width: none; } .gulir-x::-webkit-scrollbar { display: none; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+</style>
+<style type="text/tailwindcss">
+  @layer components {
+    .btn { @apply inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2.5 text-sm font-semibold transition-colors
+                   focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-daun/40 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed; }
+    .btn-utama  { @apply btn bg-daun text-white hover:bg-dauntua; }
+    .btn-aksen  { @apply btn bg-daun text-white hover:bg-dauntua; }
+    .btn-garis  { @apply btn border border-garistegas bg-kartu text-tinta hover:bg-halus hover:border-sorot; }
+    .btn-bahaya { @apply btn border border-cabai/30 bg-kartu text-cabaiteks hover:bg-cabaimuda; }
+    .btn-hantu  { @apply btn text-samar hover:text-tinta hover:bg-halus; }
+    .btn-ikon   { @apply inline-grid place-items-center h-10 w-10 rounded-[10px] text-samar hover:text-tinta hover:bg-halus
+                         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-daun/40; }
+    .input { @apply w-full rounded-[10px] border border-garistegas bg-kartu px-3.5 py-2.5 text-[15px] text-tinta placeholder:text-zinc-400
+                    focus:outline-none focus:ring-4 focus:ring-daun/15 focus:border-daun; }
+    .lbl   { @apply grid gap-1.5 text-sm font-medium text-tinta; }
+    .petunjuk { @apply text-xs font-normal text-samar; }
+    .kartu { @apply rounded-2xl border border-garistegas bg-kartu shadow-none; }
+    .kartu-sorot { border-color: var(--border-highlight) !important; }
+    .preset { @apply rounded-full border border-garistegas bg-kartu px-3 py-1 text-xs font-semibold text-tinta transition-colors hover:border-sorot hover:bg-halus aria-pressed:border-daun aria-pressed:bg-daun aria-pressed:text-white; }
+    .chip  { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+    .chip-ok     { @apply chip bg-okmuda text-ok; }
+    .chip-tunggu { @apply chip bg-kunyitmuda text-kunyitteks; }
+    .chip-buruk  { @apply chip bg-cabaimuda text-cabaiteks; }
+    .chip-netral { @apply chip bg-zinc-100 text-zinc-600; }
+    .chip-lembut { @apply chip bg-daunmuda text-dauntinta; }
+    .skel { @apply animate-pulse rounded-lg bg-zinc-200/70; }
+    .tabel thead { @apply bg-kertas; }
+    .tabel th { @apply px-5 py-3 text-left text-xs font-semibold text-samar whitespace-nowrap; }
+    .tabel td { @apply px-5 py-3.5 align-top border-t border-garis; }
+    .tabel tbody tr { @apply transition-colors hover:bg-halus/60; }
+    .pil-filter { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-garistegas bg-kartu px-4 py-2 text-sm font-semibold text-tinta transition-colors hover:border-sorot hover:bg-halus; }
+    .pil-filter[aria-pressed="true"] { @apply border-daun bg-daun text-white hover:bg-dauntua; }
+    .langkah-titik { @apply relative z-10 grid h-8 w-8 place-items-center rounded-full border-2 border-garistegas bg-kartu text-xs font-bold text-samar; }
+  }
+</style>
+</head>
+<body class="min-h-screen">
+
+<div id="app"></div>
+<div id="modal"></div>
+<div id="toast" class="pointer-events-none fixed inset-x-0 top-3 z-[60] flex flex-col items-center gap-2 px-4 sm:items-end sm:right-4 sm:left-auto" aria-live="polite"></div>
+
+<script>
+/* =====================================================================
+   1. KONFIGURASI — tempel nilai proyek Supabase kamu di sini.
+      Supabase -> Connect (atau Project Settings -> API / API Keys)
+      Pakai kunci publik (publishable / anon), JANGAN kunci secret/service_role.
+   ===================================================================== */
+const SUPABASE_URL      = 'https://vexipivdvmfczdeppiyh.supabase.co';  
+const SUPABASE_ANON_KEY = 'sb_publishable_wZ07BY5ruyuVWWFy2HzTFw_VzTkZYgW';   // contoh: 'sb_publishable_...' atau 'eyJhbGciOi...'
+
+/* Akun demo untuk penguji. Aktifkan sekali di Supabase (lihat akhir
+   food_rescue_security_auth.sql). Kata sandi tidak disimpan di repositori. */
+const AKUN_DEMO = [
+  { peran: 'Penyedia', email: 'demo.penyedia@foodrescue.id', org: 'Cota Slice',            ikon: 'store' },
+  { peran: 'Shelter',  email: 'demo.shelter@foodrescue.id',  org: 'Food Shelter Malang 1', ikon: 'heart-handshake' },
+  { peran: 'Pembeli',  email: 'demo.pembeli@foodrescue.id',  org: 'Rina Pratiwi',          ikon: 'shopping-bag' },
+  { peran: 'Admin',    email: 'demo.admin@foodrescue.id',    org: 'Dasbor dampak SDG',     ikon: 'chart-column' }
+];
+const SANDI_DEMO = '';   // sengaja dikosongkan di repositori; isi sendiri untuk memakai akun demo
+
+/* =====================================================================
+   2. UTILITAS
+   ===================================================================== */
+const URL_BERSIH = SUPABASE_URL.trim().replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
+const KONFIG_OK  = /^https:\/\/\S+$/.test(URL_BERSIH) && SUPABASE_ANON_KEY.trim().length > 20;
+
+const $  = s => document.querySelector(s);
+const e  = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rp = n => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+const angka = n => Number(n || 0).toLocaleString('id-ID');
+const tgl = d => d ? new Date(d).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
+const tglPendek = d => d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '–';
+const keLokal = d => { const x = new Date(d); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+const dariLokal = v => new Date(v).toISOString();
+const ic = (n, c = 'w-4 h-4') => `<i data-lucide="${n}" class="${c}" aria-hidden="true"></i>`;
+const diskon = (n, d) => n > 0 ? Math.round((1 - d / n) * 100) : 0;
+const jumlah = (arr, f) => arr.reduce((a, x) => a + (Number(f(x)) || 0), 0);
+const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { 'stroke-width': 1.85 } }); } catch (_) {} };
+
+function sisa(ts) {
+  const ms = new Date(ts) - Date.now();
+  if (!(ms > 0)) return null;
+  const m = Math.floor(ms / 6e4), j = Math.floor(m / 60), h = Math.floor(j / 24);
+  const teks = h >= 1 ? `${h} hari ${j % 24} jam` : j >= 1 ? `${j} jam ${m % 60} mnt` : `${Math.max(m, 1)} mnt`;
+  return { teks, segera: ms < 3 * 3600e3 };
+}
+// Label waktu yang mudah dibaca: "Segera berakhir · 2j 30m", "Ambil dalam 5j 20m", "Besok, 15:00".
+function labelWaktu(ts, awalan = 'Ambil dalam') {
+  const t = new Date(ts), ms = t - Date.now();
+  if (!(ms > 0)) return { teks: 'Lewat batas', lewat: true };
+  const m = Math.ceil(ms / 6e4), j = Math.floor(m / 60), sisaM = m % 60;   // dibulatkan ke atas: "+2 Jam" tampil 2j, bukan 1j 59m
+  const durasi = j ? `${j}j${sisaM ? ' ' + sisaM + 'm' : ''}` : `${Math.max(m, 1)}m`;
+  if (ms < 3 * 36e5) return { teks: `Segera berakhir · ${durasi}`, segera: true };
+  if (ms < 12 * 36e5) return { teks: `${awalan} ${durasi}` };
+  const jam = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  const hari = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const selisih = Math.round((hari(t) - hari(new Date())) / 864e5);
+  if (selisih === 0) return { teks: `Hari ini, ${jam}` };
+  if (selisih === 1) return { teks: `Besok, ${jam}` };
+  if (selisih < 7) return { teks: `${t.toLocaleDateString('id-ID', { weekday: 'long' })}, ${jam}` };
+  return { teks: `${t.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}, ${jam}` };
+}
+const kelasPil = w => w.lewat ? 'bg-zinc-100 text-samar' : w.segera ? 'bg-daun text-white' : 'bg-halus text-dauntinta';
+function hitungMundur() {
+  document.querySelectorAll('[data-until]').forEach(el => {
+    const s = sisa(el.dataset.until);
+    el.textContent = s ? s.teks : 'lewat batas';
+  });
+  document.querySelectorAll('[data-pill]').forEach(el => {
+    const w = labelWaktu(el.dataset.pill, el.dataset.awalan);
+    el.className = `chip ${kelasPil(w)} ${el.dataset.ukuran || ''}`;
+    const teks = el.querySelector('[data-teks]'); if (teks) teks.textContent = w.teks;
+  });
+  document.querySelectorAll('[data-hitung]').forEach(el => {
+    const s = sisaPendek(el.dataset.hitung);
+    el.className = kelasHitung(s); el.textContent = s.teks;
+  });
+  document.querySelectorAll('[data-sisa]').forEach(el => {
+    const s = sisaPendek(el.dataset.sisa);
+    el.className = `${kelasSisa(s)} ${el.dataset.ukuran || ''}`;
+    const teks = el.querySelector('[data-teks]'); if (teks) teks.textContent = s.teks;
+  });
+}
+// Lencana urgensi di kartu produk: "Sisa 2j 15m", "Sisa 1 hari 3j".
+function sisaPendek(ts) {
+  const ms = new Date(ts) - Date.now();
+  if (!(ms > 0)) return { teks: 'Lewat batas', lewat: true };
+  const m = Math.ceil(ms / 6e4), j = Math.floor(m / 60), h = Math.floor(j / 24);
+  const teks = h >= 1 ? `Sisa ${h} hari${j % 24 ? ' ' + (j % 24) + 'j' : ''}` : j >= 1 ? `Sisa ${j}j${m % 60 ? ' ' + (m % 60) + 'm' : ''}` : `Sisa ${m}m`;
+  return { teks, segera: ms < 3 * 36e5 };
+}
+const kelasSisa = s => `chip py-1 shadow-sm ${s.lewat ? 'bg-zinc-100 text-samar' : s.segera ? 'bg-daun text-white' : 'bg-white/95 text-dauntinta'}`;
+const lencanaSisa = (ts, ukuran = '') => { const s = sisaPendek(ts);
+  return `<span class="${kelasSisa(s)} ${ukuran}" data-sisa="${e(ts)}" data-ukuran="${ukuran}" title="Batas ambil ${e(tgl(ts))}">${ic(s.segera ? 'timer' : 'clock', 'w-3.5 h-3.5')}<span data-teks>${e(s.teks)}</span></span>`; };
+
+/* Kategori etalase: makanan_sisa tidak punya kolom kategori/foto, jadi diturunkan dari nama makanan & jenis usaha. */
+const KATEGORI = [
+  { id: 'minum', label: 'Minuman',       ikon: 'cup-soda',  re: /minum|kopi|coffee|teh\b|tea\b|jus|juice|susu|milk|boba|smoothie|\bes\b|drink/i },
+  { id: 'roti',  label: 'Roti & Kue',    ikon: 'croissant', re: /roti|kue|bakery|cake|donat|donut|pastry|croissant|bread|brownies|muffin|bolu|tart/i },
+  { id: 'ayam',  label: 'Ayam & Lauk',   ikon: 'drumstick', re: /ayam|chicken|lauk|bebek|ikan|fish|daging|beef|sapi|nashville|lele|telur|rempah|lado|katsu|wings/i },
+  { id: 'berat', label: 'Makanan Berat', ikon: 'soup',      re: /.*/ }
+];
+// Nama makanan diperiksa dulu, baru jenis usaha (penyedia pizza bisa juga menjual nasi goreng).
+const RE_BERAT = /pizza|nasi|rice|mie|bakmi|noodle|spaghetti|pasta|bowl|burger|sandwich|soto|rawon|bakso/i;
+function kategoriDari(m) {
+  for (const teks of [m.nama_makanan || '', m.jenis_usaha || '']) {
+    if (/pizza/i.test(teks)) return KATEGORI[3];
+    const k = KATEGORI.slice(0, 3).find(k => k.re.test(teks));
+    if (k) return k;
+    if (RE_BERAT.test(teks)) return KATEGORI[3];
+  }
+  return KATEGORI[3];
+}
+const FILTER_KATEGORI = [['', 'Semua', 'layout-grid'], ['berat', 'Makanan Berat', 'soup'], ['roti', 'Roti & Kue', 'croissant'],
+  ['ayam', 'Ayam & Lauk', 'drumstick'], ['minum', 'Minuman', 'cup-soda'], ['segera', 'Segera Berakhir', 'timer']];
+const URUTAN = [['batas', 'Terdekat Kadaluarsa'], ['murah', 'Termurah'], ['dekat', 'Terdekat dari saya'], ['diskon', 'Diskon Terbesar'], ['stok', 'Stok Terbanyak']];
+// Harga sesuai peran: shelter membayar harga_shelter, pembeli & tamu melihat harga rescue.
+const hargaUntukku = m => S.profil?.peran === 'Shelter' ? (m.harga_shelter ?? m.harga_diskon) : m.harga_diskon;
+// Jarak (km) makanan dari lokasi pemesan, dihitung database (fn_jarak_etalase).
+const jarakKe = m => (S.jarak || {})[m.id_makanan];
+const fmtKm = km => km == null ? '' : km < 1 ? `${Math.round(km * 1000)} m` : `${Number(km).toFixed(1).replace('.', ',')} km`;
+function saringEtalase(semua) {
+  const f = S.filter, kata = f.q.trim().toLowerCase();
+  const list = semua.filter(m =>
+    (!kata || `${m.nama_makanan} ${m.nama_usaha} ${m.alamat || ''} ${m.jenis_usaha || ''}`.toLowerCase().includes(kata)) &&
+    (!f.kategori || (f.kategori === 'segera' ? labelWaktu(m.batas_ambil).segera : kategoriDari(m).id === f.kategori)));
+  const urut = {
+    batas:  (a, b) => new Date(a.batas_ambil) - new Date(b.batas_ambil),
+    diskon: (a, b) => diskon(b.harga_normal, hargaUntukku(b)) - diskon(a.harga_normal, hargaUntukku(a)),
+    murah:  (a, b) => hargaUntukku(a) - hargaUntukku(b),
+    dekat:  (a, b) => (jarakKe(a) ?? Infinity) - (jarakKe(b) ?? Infinity) || new Date(a.batas_ambil) - new Date(b.batas_ambil),
+    stok:   (a, b) => b.stok_tersedia - a.stok_tersedia
+  }[f.urut] || (() => 0);
+  return list.slice().sort(urut);
+}
+// Rating penyedia dari view publik v_rating_penyedia (rata-rata semua ulasan, sama untuk semua pengunjung).
+function ratingDari(idPenyedia) {
+  const r = (S.rating || []).find(x => x.id_penyedia === idPenyedia);
+  return r && r.jumlah_ulasan ? { rata: Number(r.rata_rating), n: r.jumlah_ulasan } : null;
+}
+async function muatRating() {
+  try { S.rating = await q(S.sb.from('v_rating_penyedia').select('*')); } catch (_) { S.rating = []; }
+}
+// Menutup permintaan yang sudah lewat waktunya (juga dijalankan pg_cron). Gagal = diabaikan.
+async function kedaluwarsakan() {
+  try { await q(S.sb.rpc('fn_kedaluwarsakan_permintaan')); } catch (_) {}
+}
+
+function pesanError(err) {
+  const m = String(err?.message || err?.error_description || err || '');
+  const peta = [
+    [/Failed to fetch|NetworkError|Load failed/i, 'Tidak bisa terhubung ke server. Periksa koneksi internet lalu coba lagi.'],
+    [/Invalid login credentials/i, 'Email atau kata sandi salah.'],
+    [/Email not confirmed/i, 'Email belum dikonfirmasi. Buka tautan konfirmasi di kotak masuk email kamu.'],
+    [/already registered|already been registered/i, 'Email ini sudah terdaftar. Silakan masuk.'],
+    [/Password should be at least/i, 'Kata sandi minimal 6 karakter.'],
+    [/rate limit|too many requests/i, 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.'],
+    [/Invalid API key|No API key/i, 'Kunci API Supabase tidak valid. Periksa SUPABASE_ANON_KEY di bagian atas file.'],
+    [/update or delete on table "makanan_sisa".*fk_detail_makanan|still referenced from table "detail_permintaan"/i,'Makanan ini sudah pernah diminta, jadi tidak bisa dihapus. Pakai "Tarik dari etalase" untuk menghentikannya.'],
+    [/ck_harga_wajar/, 'Harga rescue tidak boleh lebih tinggi dari harga normal.'],
+    [/ck_harga_shelter/, 'Harga food shelter tidak boleh lebih mahal dari harga rescue.'],
+    [/ck_\w+_koordinat/, 'Titik lokasi tidak valid. Pilih ulang titik di peta (latitude dan longitude harus terisi berdua).'],
+    [/ck_foto_url/, 'Tautan foto harus diawali https://.'],
+    [/ATURAN: ([^\n]*)/, m => m.match(/ATURAN: ([^\n]*)/)[1]],
+    [/ck_pemesan_tunggal/, 'Isi tepat satu pemesan: shelter atau pembeli.'],
+    [/insert or update on table "detail_permintaan" violates foreign key constraint "fk_detail/, 'Makanan dan permintaan harus dari penyedia yang sama.'],
+    [/violates foreign key constraint/i, m => /update or delete/i.test(m)
+      ? 'Data ini masih dipakai data lain (misalnya permintaan), jadi tidak bisa dihapus. Nonaktifkan saja.'
+      : 'Data terkait yang dipilih tidak ditemukan atau tidak cocok.'],
+    [/duplicate key value/i, 'Data dengan nilai yang sama sudah ada.'],
+    [/foto_url.*(does not exist|schema cache)|(does not exist|schema cache).*foto_url/i, 'Kolom foto belum ada di database. Jalankan ulang food_rescue_security_auth.sql di Supabase.'],
+    [/ck_batas_sebelum_kadaluarsa/, 'Batas ambil harus sebelum atau sama dengan waktu kedaluwarsa.'],
+    [/ck_stok_wajar|stok_tersedia_check|stok_awal_check/, 'Jumlah stok tidak valid.'],
+    [/telp_shelter_key|no_telp_key|telp_pembeli_key/, 'Nomor telepon ini sudah dipakai akun lain.'],
+    [/ck_pembeli_telp/, 'Nomor telepon hanya berisi angka (boleh diawali +), minimal 8 digit.'],
+    [/email_penyedia_key|pengguna_email_key/, 'Email ini sudah dipakai akun lain.'],
+    [/ck_penyedia_telp|ck_shelter_telp/, 'Nomor telepon hanya berisi angka (boleh diawali +), minimal 8 digit.'],
+    [/ck_penyedia_email/, 'Format email tidak valid.'],
+    [/JWT expired/i, 'Sesi berakhir. Silakan masuk kembali.'],
+    [/row-level security|permission denied/i, 'Kamu tidak punya izin untuk tindakan ini.']
+  ];
+  for (const [re, teks] of peta) if (re.test(m)) return typeof teks === 'function' ? teks(m) : teks;
+  const kol = m.match(/null value in column "(\w+)"/);
+  if (kol) return `Kolom "${kol[1].replace(/_/g, ' ')}" wajib diisi.`;
+  return m || 'Terjadi kesalahan. Coba lagi.';
+}
+
+function toast(jenis, judul, teks = '') {
+  const gaya = {
+    sukses:     ['circle-check',   'border-ok/30',    'text-ok'],
+    error:      ['circle-x',       'border-cabai/50', 'text-cabaiteks'],
+    peringatan: ['triangle-alert', 'border-kunyit',   'text-kunyit']
+  }[jenis] || ['info', 'border-garis', 'text-samar'];
+  const el = document.createElement('div');
+  el.setAttribute('role', jenis === 'error' ? 'alert' : 'status');
+  el.className = `pointer-events-auto w-full max-w-sm kartu ${gaya[1]} shadow-lg px-4 py-3 flex gap-3 items-start`;
+  el.innerHTML = `<span class="${gaya[2]} mt-0.5">${ic(gaya[0], 'w-5 h-5')}</span>
+    <div class="min-w-0 flex-1"><p class="text-sm font-semibold">${e(judul)}</p>${teks ? `<p class="text-sm text-samar mt-0.5">${teks}</p>` : ''}</div>
+    <button class="text-samar hover:text-tinta" aria-label="Tutup notifikasi" onclick="this.parentElement.remove()">${ic('x')}</button>`;
+  $('#toast').appendChild(el);
+  icons();
+  setTimeout(() => el.remove(), jenis === 'error' || jenis === 'peringatan' ? 8000 : 4000);
+}
+
+/* =====================================================================
+   3. STATE & DATA
+   ===================================================================== */
+const S = {
+  sb: null, session: null, profil: null, org: null, kunciSesi: undefined, seq: 0,
+  memuat: true, halaman: null, data: {}, publik: { makanan: [], dampak: {} },
+  keranjang: { id_penyedia: null, item: {} },
+  filter: { q: '', kategori: '', penyedia: '', urut: 'batas' }, qty: {}, restoranAktif: null,
+  saringMinta: 'semua', saringSemua: '', tabMitra: 'penyedia', modeGrafik: 'kategori',
+  charts: [], konfirmasiCb: null, daftarPeran: null, authTab: 'masuk',
+  kelola: { tabel: 'penyedia_makanan', baris: [], cari: '', memuat: false, dimuat: null, ref: {} }, rating: [],
+  jarak: {}, lokasiTamu: null
+};
+
+async function q(janji) { const { data, error } = await janji; if (error) throw error; return data; }
+
+async function muatPublik() {
+  await kedaluwarsakan();
+  const [d, m] = await Promise.all([
+    q(S.sb.from('v_dampak_rescue').select('*')),
+    q(S.sb.from('v_makanan_tersedia').select('*').order('batas_ambil')),
+    muatRestoranAktif(), muatRating(), muatJarak()
+  ]);
+  S.publik = { dampak: d[0] || {}, makanan: m };
+}
+// Jarak tiap makanan dari lokasi pemesan (akun yang masuk, atau titik browser tamu). Dihitung di database.
+async function muatJarak() {
+  try {
+    const t = S.lokasiTamu;
+    const rows = await q(S.sb.rpc('fn_jarak_etalase', t ? { p_lat: t.lat, p_lng: t.lng } : {}));
+    S.jarak = Object.fromEntries((rows || []).map(r => [r.id_makanan, Number(r.jarak_km)]));
+  } catch (_) { S.jarak = {}; }
+}
+// Urutan "Terdekat": butuh lokasi. Tamu diminta lokasi browser; akun tanpa titik peta diarahkan ke Profil.
+async function pilihUrut(v) {
+  if (v === 'dekat' && !Object.keys(S.jarak || {}).length) {
+    if (S.session) {
+      if (S.profil?.peran === 'Admin') return toast('info', 'Urutan terdekat untuk pemesan', 'Admin tidak punya titik lokasi.');
+      toast('peringatan', 'Lokasimu belum diatur', 'Pilih titik lokasimu di peta pada halaman Profil, lalu coba lagi.');
+      return keHalaman('profil');
+    }
+    if (!navigator.geolocation) return toast('peringatan', 'Lokasi tidak tersedia', 'Browser ini tidak mendukung lokasi.');
+    return navigator.geolocation.getCurrentPosition(async p => {
+      S.lokasiTamu = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) };
+      await muatJarak(); S.filter.urut = 'dekat'; render();
+    }, () => toast('peringatan', 'Lokasi tidak diizinkan', 'Izinkan akses lokasi di browser untuk mengurutkan dari yang terdekat.'), { timeout: 10000 });
+  }
+  S.filter.urut = v; render();
+}
+// Jumlah restoran aktif (penyedia_makanan boleh dibaca siapa saja). Gagal = tidak ditampilkan.
+async function muatRestoranAktif() {
+  try { S.restoranAktif = (await q(S.sb.from('penyedia_makanan').select('id_penyedia').eq('aktif', true).eq('status_verifikasi', 'Terverifikasi'))).length; }
+  catch (_) { S.restoranAktif = null; }
+}
+
+async function muatProfil() {
+  const rows = await q(S.sb.from('pengguna').select('*').eq('user_id', S.session.user.id).limit(1));
+  S.profil = rows[0] || null;
+  S.org = null;
+  if (S.profil?.peran === 'Penyedia')
+    S.org = (await q(S.sb.from('penyedia_makanan').select('*').eq('id_penyedia', S.profil.id_penyedia)))[0] || null;
+  if (S.profil?.peran === 'Shelter')
+    S.org = (await q(S.sb.from('food_shelter').select('*').eq('id_shelter', S.profil.id_shelter)))[0] || null;
+  if (S.profil?.peran === 'Pembeli')
+    S.org = (await q(S.sb.from('pembeli').select('*').eq('id_pembeli', S.profil.id_pembeli)))[0] || null;
+}
+
+async function muatData() {
+  const sb = S.sb, peran = S.profil.peran;
+  await kedaluwarsakan();
+  const tugas = {
+    makanan: sb.from('v_makanan_tersedia').select('*').order('batas_ambil'),
+    minta:   sb.from('v_permintaan_ringkas').select('*').order('id_permintaan', { ascending: false }),
+    detail:  sb.from('detail_permintaan').select('*').order('id_detail'),
+    bagi:    sb.from('riwayat_distribusi').select('*').order('tgl_distribusi', { ascending: false }),
+    ulasan:  sb.from('ulasan').select('*').order('dibuat_pada', { ascending: false }),
+    dampak:  sb.from('v_dampak_rescue').select('*')
+  };
+  if (peran === 'Admin') Object.assign(tugas, {
+    penyedia: sb.from('penyedia_makanan').select('*').order('id_penyedia'),
+    shelter:  sb.from('food_shelter').select('*').order('id_shelter'),
+    pembeli:  sb.from('pembeli').select('*').order('id_pembeli'),
+    pengguna: sb.from('pengguna').select('*').order('id_pengguna')
+  });
+  const kunci = Object.keys(tugas);
+  const [hasil] = await Promise.all([Promise.all(kunci.map(k => q(tugas[k]))), muatRestoranAktif(), muatRating(), muatJarak()]);
+  const data = {};
+  kunci.forEach((k, i) => data[k] = hasil[i]);
+  if (data.dampak) data.dampak = data.dampak[0] || {};
+  if (peran !== 'Admin') await muatProfil();   // status aktif & verifikasi bisa berubah
+  // Batas & kuota pemesan hari ini (pembeli & shelter). Bila fungsi belum ada di database, batas di aplikasi tidak dipakai.
+  S.batas = null;
+  if (['Pembeli', 'Shelter'].includes(peran)) { try { S.batas = await q(S.sb.rpc('fn_batas_pemesan')); } catch (_) { S.batas = null; } }
+  S.data = data;
+}
+
+async function aturSesi(session, paksa = false) {
+  const kunci = session?.user?.id || 'anon';
+  S.session = session;
+  if (!paksa && kunci === S.kunciSesi) return;
+  S.kunciSesi = kunci;
+  const seq = ++S.seq;
+  S.memuat = true; S.profil = null; S.org = null; S.data = {}; S.galat = null;
+  render();
+  try {
+    if (!session) await muatPublik();
+    else { await muatProfil(); if (S.profil) await muatData(); }
+  } catch (err) {
+    if (seq === S.seq) {
+      S.galat = pesanError(err);
+      if (!session) toast('error', 'Gagal memuat data', e(S.galat));
+    }
+  }
+  if (seq !== S.seq) return;
+  S.memuat = false;
+  if (S.profil && !NAV[S.profil.peran].some(n => n.id === S.halaman)) S.halaman = NAV[S.profil.peran][0].id;
+  render();
+}
+
+async function segarkan() {
+  if (!S.profil) return;
+  try { await muatData(); } catch (err) { toast('error', 'Gagal memuat ulang data', e(pesanError(err))); }
+  render();
+}
+
+// Pembungkus untuk setiap perubahan data: tombol sibuk, toast, muat ulang.
+async function aksi(fn, judulSukses, tombol, teksSukses = '') {
+  const label = tombol?.innerHTML;
+  if (tombol) { tombol.disabled = true; tombol.innerHTML = `${ic('loader-circle', 'w-4 h-4 animate-spin')} Memproses`; icons(); }
+  try {
+    const hasil = await fn();
+    tutupModal();
+    if (judulSukses) toast('sukses', judulSukses, teksSukses);
+    await segarkan();
+    return hasil;
+  } catch (err) {
+    toast('error', 'Tidak berhasil', e(pesanError(err)));
+  } finally {
+    if (tombol && document.body.contains(tombol)) { tombol.disabled = false; tombol.innerHTML = label; icons(); }
+  }
+}
+
+/* data turunan */
+const makananById = id => (S.data.makanan || S.publik.makanan || []).find(m => m.id_makanan === id);
+const detailDari  = id => (S.data.detail || []).filter(d => d.id_permintaan === id);
+const ulasanDari  = id => (S.data.ulasan || []).find(u => u.id_permintaan === id);
+// Pembeli umum tidak mencatat distribusi, jadi tidak ada sisa porsi untuk dicatat.
+const sisaPorsi   = p => p.id_pembeli ? 0 : (p.total_porsi || 0) - jumlah((S.data.bagi || []).filter(b => b.id_pengambilan === p.id_pengambilan), b => b.jumlah_porsi);
+// Peran yang bisa memesan: shelter dan pembeli umum.
+const bisaPesan   = () => ['Shelter', 'Pembeli'].includes(S.profil?.peran);
+// Boleh benar-benar memesan: akun aktif, dan shelter harus sudah diverifikasi admin (aturan yang sama ada di database).
+const bolehPesan  = () => bisaPesan() && S.org?.aktif !== false && (S.profil.peran === 'Pembeli' || S.org?.status_verifikasi === 'Terverifikasi');
+const alasanTakBolehPesan = () => S.org?.aktif === false ? 'Akun dinonaktifkan admin'
+  : S.org?.status_verifikasi === 'Ditolak' ? 'Verifikasi ditolak' : 'Menunggu verifikasi';
+const tersedia    = list => list.filter(m => m.status_makanan === 'Tersedia' && m.penyedia_aktif !== false && m.penyedia_terverifikasi !== false);
+
+/* =====================================================================
+   4. NAVIGASI & TEMA
+   ===================================================================== */
+const NAV = {
+  Penyedia: [
+    { id: 'ringkasan',  ikon: 'layout-dashboard', label: 'Ringkasan',          pendek: 'Ringkasan' },
+    { id: 'makanan',    ikon: 'utensils',         label: 'Kelola Makanan',     pendek: 'Makanan' },
+    { id: 'antrean',    ikon: 'inbox',            label: 'Antrean Permintaan', pendek: 'Antrean',
+      badge: () => (S.data.minta || []).filter(p => p.status_permintaan === 'Menunggu').length },
+    { id: 'verifikasi', ikon: 'badge-check',      label: 'Bayar & Ambil',      pendek: 'Bayar',
+      badge: () => (S.data.minta || []).filter(p => [2, 3, 4].includes(tahap(p).n) && (tahap(p).n !== 2 || p.diajukan_pada)).length },
+    { id: 'profil',     ikon: 'user-round',       label: 'Profil',             pendek: 'Profil' }
+  ],
+  Shelter: [
+    { id: 'jelajah',    ikon: 'search',      label: 'Jelajah Makanan', pendek: 'Jelajah' },
+    { id: 'permintaan', ikon: 'list-checks', label: 'Permintaan Saya', pendek: 'Permintaan',
+      badge: () => (S.data.minta || []).filter(perluTindakanShelter).length },
+    { id: 'distribusi', ikon: 'hand-heart',  label: 'Distribusi',      pendek: 'Distribusi' },
+    { id: 'profil',     ikon: 'user-round',  label: 'Profil',          pendek: 'Profil' }
+  ],
+  Pembeli: [
+    { id: 'jelajah',    ikon: 'search',      label: 'Jelajah Makanan', pendek: 'Jelajah' },
+    { id: 'permintaan', ikon: 'receipt-text', label: 'Permintaan Saya', pendek: 'Permintaan',
+      badge: () => (S.data.minta || []).filter(perluTindakanShelter).length },
+    { id: 'profil',     ikon: 'user-round',  label: 'Profil',          pendek: 'Profil' }
+  ],
+  Admin: [
+    { id: 'analitik', ikon: 'chart-column',   label: 'Analitik Dampak',  pendek: 'Analitik' },
+    { id: 'mitra',    ikon: 'building-2',     label: 'Verifikasi Mitra', pendek: 'Mitra',
+      badge: () => [...(S.data.penyedia || []), ...(S.data.shelter || [])].filter(x => x.status_verifikasi === 'Menunggu').length },
+    { id: 'semua',    ikon: 'clipboard-list', label: 'Semua Permintaan', pendek: 'Permintaan' },
+    { id: 'data',     ikon: 'database',       label: 'Kelola Data',      pendek: 'Data' },
+    { id: 'ulasan',   ikon: 'star',           label: 'Ulasan',           pendek: 'Ulasan' }
+  ]
+};
+const JUDUL = {
+  ringkasan:  ['Ringkasan', 'Hal yang perlu kamu tangani hari ini.'],
+  makanan:    ['Kelola makanan surplus', 'Pasang, ubah, atau tarik makanan dari etalase.'],
+  antrean:    ['Antrean permintaan', 'Tinjau jumlah yang diminta, lalu setujui atau tolak.'],
+  verifikasi: ['Pembayaran & pengambilan', 'Verifikasi bukti bayar dan tandai makanan yang sudah dijemput.'],
+  jelajah:    ['Jelajah makanan surplus', 'Satu permintaan berisi makanan dari satu penyedia, supaya cukup sekali jemput.'],
+  permintaan: ['Permintaan saya', 'Lacak setiap permintaan dari persetujuan sampai distribusi.'],
+  distribusi: ['Distribusi', 'Catat berapa orang yang menerima makanan yang kamu selamatkan.'],
+  analitik:   ['Analitik dampak', 'Kontribusi platform untuk SDG 2 dan SDG 12.'],
+  mitra:      ['Verifikasi & direktori mitra', 'Setujui penyedia dan shelter baru, lalu kelola status aktifnya.'],
+  semua:      ['Semua permintaan', 'Seluruh transaksi di platform.'],
+  ulasan:     ['Ulasan', 'Penilaian pemesan terhadap penyedia.'],
+  data:       ['Kelola data', 'Tambah, lihat, ubah, dan hapus data di setiap tabel database.'],
+  profil:     ['Profil', 'Data akun dan organisasimu.']
+};
+
+function keHalaman(id) { S.halaman = id; render(); window.scrollTo({ top: 0 }); }
+
+
+async function keluar() {
+  try { await S.sb.auth.signOut(); } catch (_) {}
+  S.halaman = null; S.keranjang = { id_penyedia: null, item: {} };
+  aturSesi(null, true);
+}
+
+/* =====================================================================
+   5. MODAL
+   ===================================================================== */
+function bukaModal(isi, { lebar = 'max-w-lg', samping = false } = {}) {
+  const wadah = samping
+    ? 'relative ml-auto h-full w-full max-w-md bg-kartu border-l border-garis shadow-2xl flex flex-col'
+    : `relative w-full ${lebar} max-h-[92vh] overflow-y-auto bg-kartu border border-garis rounded-t-2xl sm:rounded-2xl shadow-2xl`;
+  $('#modal').innerHTML = `
+    <div class="fixed inset-0 z-50 flex ${samping ? '' : 'items-end sm:items-center justify-center sm:p-4'}" role="dialog" aria-modal="true">
+      <div class="absolute inset-0 bg-zinc-900/40" onclick="tutupModal()"></div>
+      <div class="${wadah}">${isi}</div>
+    </div>`;
+  document.body.style.overflow = 'hidden';
+  icons(); hitungMundur(); pasangPeta();
+  const fokus = $('#modal [autofocus]') || $('#modal input:not([type=hidden]), #modal textarea, #modal select');
+  if (fokus) setTimeout(() => fokus.focus(), 30);
+}
+function tutupModal() { $('#modal').innerHTML = ''; document.body.style.overflow = ''; }
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('#modal').innerHTML) tutupModal(); });
+
+const kepala = (judul, sub = '') => `
+  <div class="flex items-start justify-between gap-4 px-5 pt-5 pb-3 sm:px-6">
+    <div><h2 class="text-lg font-bold tracking-tight">${judul}</h2>${sub ? `<p class="text-sm text-samar mt-0.5">${sub}</p>` : ''}</div>
+    <button class="btn-ikon -mr-2 -mt-1" onclick="tutupModal()" aria-label="Tutup">${ic('x', 'w-5 h-5')}</button>
+  </div>`;
+
+function konfirmasi({ judul, teks, tombol = 'Ya, lanjutkan', bahaya = false, aksi: cb }) {
+  S.konfirmasiCb = cb;
+  bukaModal(`${kepala(judul)}
+    <div class="px-5 sm:px-6 pb-5"><p class="text-[15px] text-samar">${teks}</p>
+      <div class="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+        <button class="btn-garis" onclick="tutupModal()">Batal</button>
+        <button class="${bahaya ? 'btn bg-cabai text-white hover:bg-cabaiteks' : 'btn-utama'}" onclick="S.konfirmasiCb(this)">${tombol}</button>
+      </div></div>`, { lebar: 'max-w-md' });
+}
+
+/* =====================================================================
+   6. KOMPONEN KECIL
+   ===================================================================== */
+// Status kosong: satu ikon dalam lingkaran abu-abu, judul, satu kalimat.
+const ikonBulat = (ikon = 'inbox') => `<span class="grid h-11 w-11 place-items-center rounded-full bg-[#F3F3F3] text-zinc-500">${ic(ikon, 'w-5 h-5')}</span>`;
+const kosong = (judul, teks, aksiHtml = '', ikon = 'inbox') => `
+  <div class="flex flex-col items-center px-6 py-12 text-center">
+    ${ikonBulat(ikon)}
+    <h3 class="mt-3 text-base font-semibold text-zinc-900">${judul}</h3>
+    <p class="mt-1 max-w-sm text-sm text-zinc-500">${teks}</p>
+    ${aksiHtml ? `<div class="mt-4">${aksiHtml}</div>` : ''}
+  </div>`;
+
+function chipStatus(s) {
+  const peta = {
+    Tersedia: 'chip-ok', Disetujui: 'chip-ok', Lunas: 'chip-ok', Selesai: 'chip-ok',
+    Menunggu: 'chip-tunggu', Dijadwalkan: 'chip-tunggu', 'Segera Habis': 'chip-tunggu',
+    Ditolak: 'chip-buruk', Habis: 'chip-buruk', Kedaluwarsa: 'chip-buruk', Kadaluarsa: 'chip-buruk', Gagal: 'chip-buruk',
+    Dibatalkan: 'chip-netral', Batal: 'chip-netral'
+  };
+  return `<span class="${peta[s] || 'chip-netral'}">${e(s)}</span>`;
+}
+const NAMA_PERAN = { Penyedia: 'Penyedia makanan', Shelter: 'Food shelter', Pembeli: 'Pembeli', Admin: 'Admin' };
+const IKON_PERAN = { Penyedia: 'store', Shelter: 'heart-handshake', Pembeli: 'shopping-bag', Admin: 'shield-check' };
+const chipPeran = p => `<span class="chip-lembut">${ic(IKON_PERAN[p] || 'user', 'w-3 h-3')}${e(NAMA_PERAN[p] || p)}</span>`;
+// Label pemesan di sisi penyedia/admin: shelter atau pembeli umum.
+const chipPemesan = p => p.jenis_pemesan === 'Pembeli' ? `<span class="chip-netral">${ic('shopping-bag', 'w-3 h-3')}Pembeli</span>` : `<span class="chip-netral">${ic('heart-handshake', 'w-3 h-3')}Shelter</span>`;
+const bintang = (n, ukuran = 'w-4 h-4') => `<span class="inline-flex text-kunyit" aria-label="${n} dari 5 bintang">${[1, 2, 3, 4, 5].map(i =>
+  `<svg viewBox="0 0 24 24" class="${ukuran}" fill="${i <= n ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6"><path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z"/></svg>`).join('')}</span>`;
+
+function hitungan(ts, kecil = false, awalan = 'Ambil dalam', ikon = 'clock') {
+  const w = labelWaktu(ts, awalan), ukuran = kecil ? '' : 'py-1';
+  return `<span class="chip ${kelasPil(w)} ${ukuran}" data-pill="${e(ts)}" data-awalan="${e(awalan)}" data-ukuran="${ukuran}" title="${e(tgl(ts))}">${ic(ikon, 'w-3.5 h-3.5')}<span data-teks>${e(w.teks)}</span></span>`;
+}
+function batangStok(m) {
+  const pct = m.stok_awal ? Math.round(m.stok_tersedia / m.stok_awal * 100) : 0;
+  const hampir = m.stok_tersedia > 0 && pct <= 30;
+  return `<div>
+    <div class="flex items-center justify-between gap-2 text-xs text-samar"><span>Tersisa <b class="font-semibold text-tinta tabular-nums">${angka(m.stok_tersedia)}</b> dari ${angka(m.stok_awal)} ${e(m.satuan_makanan)}</span>
+      ${hampir ? `<span class="flex items-center gap-1 font-bold text-dauntinta">${ic('flame', 'w-3.5 h-3.5')}Hampir Habis!</span>` : m.stok_tersedia ? `<span class="tabular-nums">${pct}%</span>` : '<span class="chip-buruk">Habis</span>'}</div>
+    <div class="mt-1.5 h-1.5 rounded-full bg-zinc-200 overflow-hidden" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Sisa stok">
+      <div class="h-full rounded-full ${hampir ? 'bg-daun' : 'bg-daun'}" style="width:${pct}%"></div></div>
+  </div>`;
+}
+const skeleton = (n = 6) => `<div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">${Array.from({ length: n }, () => `
+  <div class="kartu p-6"><div class="skel h-4 w-1/3"></div><div class="skel mt-3 h-6 w-2/3"></div>
+  <div class="skel mt-5 h-3 w-full"></div><div class="skel mt-2 h-3 w-4/5"></div><div class="skel mt-5 h-10 w-full"></div></div>`).join('')}</div>`;
+
+/* =====================================================================
+   7. TAHAPAN PERMINTAAN (stepper)
+   ===================================================================== */
+const LANGKAH_SHELTER = ['Menunggu persetujuan', 'Disetujui, bayar', 'Lunas, jadwalkan ambil', 'Siap diambil', 'Selesai, distribusikan', 'Diulas'];
+const LANGKAH_PEMBELI = ['Menunggu persetujuan', 'Disetujui, bayar', 'Lunas, jadwalkan ambil', 'Siap diambil', 'Sudah diambil, beri ulasan', 'Diulas'];
+function tahap(p) {
+  if (['Ditolak', 'Dibatalkan', 'Kedaluwarsa'].includes(p.status_permintaan)) return { n: 0, akhir: p.status_permintaan };
+  if (p.status_permintaan === 'Menunggu') return { n: 1 };
+  if (p.status_permintaan === 'Disetujui') {
+    if (p.status_pembayaran !== 'Lunas') return { n: 2 };
+    return { n: p.jadwal_dikonfirmasi ? 4 : 3 };
+  }
+  return { n: ulasanDari(p.id_permintaan) ? 6 : 5 };
+}
+function perluTindakanShelter(p) {
+  const t = tahap(p).n;
+  return (t === 2 && !p.diajukan_pada) || t === 3 || (t === 5) || (t === 6 && sisaPorsi(p) > 0);
+}
+function stepper(p) {
+  const t = tahap(p);
+  if (t.akhir === 'Ditolak') return `<div class="rounded-xl bg-cabaimuda px-4 py-3 text-sm"><p class="font-semibold text-cabaiteks flex items-center gap-2">${ic('circle-x')}Ditolak penyedia</p>${p.alasan_tolak ? `<p class="mt-1 text-samar">Alasan: ${e(p.alasan_tolak)}</p>` : ''}</div>`;
+  if (t.akhir === 'Kedaluwarsa') return `<div class="rounded-xl bg-zinc-100 px-4 py-3 text-sm"><p class="font-semibold text-zinc-700 flex items-center gap-2">${ic('clock-alert')}Kedaluwarsa</p>
+    <p class="mt-1 text-samar">${p.diproses_pada && p.status_pembayaran ? 'Tagihan tidak dibayar sebelum batas ambil, jadi porsinya dikembalikan ke stok penyedia.' : 'Penyedia tidak sempat memproses permintaan sebelum batas ambil makanan lewat.'}</p></div>`;
+  if (t.akhir) return `<div class="rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-samar flex items-center gap-2">${ic('ban')}Dibatalkan</div>`;
+  // 5 langkah ala pelacakan pesanan; tahap internal 1–6 tetap dipakai untuk logika tombol.
+  const PETA = { 1: 1, 2: 2, 3: 3, 4: 3, 5: 4, 6: 5 };
+  const pembeli = !!p.id_pembeli;
+  const LANGKAH = pembeli ? LANGKAH_PEMBELI : LANGKAH_SHELTER, LANGKAH5 = pembeli ? LANGKAH5_PEMBELI : LANGKAH5_SHELTER;
+  const tuntas = t.n === 6 && sisaPorsi(p) <= 0;
+  const kini = tuntas ? 6 : PETA[t.n];
+  const sub = t.n === 2 && p.diajukan_pada ? ' (bukti bayar menunggu verifikasi)' : t.n === 4 ? ' (jadwal jemput tersimpan)' : t.n === 6 ? ' (catat sisa distribusi)' : '';
+  return `<div>
+    <p class="text-sm"><span class="font-semibold">${tuntas ? 'Selesai' : `Langkah ${kini} dari 5`}</span> <span class="text-samar">· ${tuntas ? (pembeli ? 'Makanan sudah diambil dan diulas' : 'Makanan sudah dibagikan dan diulas') : LANGKAH[t.n - 1] + sub}</span></p>
+    <ol class="mt-4 flex items-start" aria-label="Kemajuan permintaan">
+      ${LANGKAH5.map((l, i) => {
+        const n = i + 1, selesai = n < kini, aktif = n === kini;
+        return `<li class="relative flex min-w-0 flex-1 flex-col items-center text-center" ${aktif ? 'aria-current="step"' : ''}>
+          ${i ? `<span class="absolute right-1/2 top-4 h-0.5 w-full -translate-y-1/2 ${selesai || aktif ? 'bg-daun' : 'bg-garistegas'}" aria-hidden="true"></span>` : ''}
+          <span class="langkah-titik ${selesai ? '!border-daun !bg-daun !text-white' : aktif ? '!border-daun !text-dauntinta ring-4 ring-halus' : ''}">${selesai ? ic('check', 'w-4 h-4') : n}</span>
+          <span class="mt-2 px-1 text-[11px] leading-tight sm:text-xs ${aktif ? 'font-semibold text-tinta' : selesai ? 'text-samar' : 'text-samar/70'}">${l}</span>
+        </li>`;
+      }).join('')}
+    </ol></div>`;
+}
+const LANGKAH5_SHELTER = ['Menunggu Persetujuan', 'Disetujui', 'Dibayar', 'Diambil', 'Didistribusikan & Diulas'];
+const LANGKAH5_PEMBELI = ['Menunggu Persetujuan', 'Disetujui', 'Dibayar', 'Diambil', 'Diulas'];
+
+// Permintaan yang belum/tidak pernah disetujui ditampilkan dengan jumlah yang diminta.
+const pakaiDiminta = p => ['Menunggu', 'Ditolak', 'Dibatalkan'].includes(p.status_permintaan);
+const totalTampil = p => pakaiDiminta(p) ? p.total_diminta : p.total_harga;
+const porsiTampil = p => pakaiDiminta(p) ? p.total_porsi_diminta : p.total_porsi;
+function barisItem(p) {
+  const menunggu = pakaiDiminta(p);
+  return detailDari(p.id_permintaan).map(d => {
+    const m = makananById(d.id_makanan);
+    const jml = menunggu ? d.jumlah_diminta : d.jumlah_disetujui;
+    const beda = !menunggu && d.jumlah_disetujui < d.jumlah_diminta;
+    return `<li class="flex items-baseline justify-between gap-3 py-1.5">
+      <span class="min-w-0"><span class="font-medium">${e(m?.nama_makanan || 'Makanan #' + d.id_makanan)}</span>
+        <span class="text-samar"> × ${angka(jml)} ${e(m?.satuan_makanan || '')}</span>
+        ${beda ? `<span class="block text-xs font-medium text-kunyitteks">Diminta ${d.jumlah_diminta}, disetujui ${d.jumlah_disetujui}</span>` : ''}</span>
+      <span class="tabular-nums text-samar">${rp(menunggu ? d.jumlah_diminta * d.harga_satuan : d.subtotal)}</span></li>`;
+  }).join('');
+}
+
+/* =====================================================================
+   8. HALAMAN: KONFIGURASI, LANDING, AUTH, ONBOARDING
+   ===================================================================== */
+function vKonfigurasi(pustaka = false) {
+  return `<div class="min-h-screen grid place-items-center px-4 py-10">
+    <div class="kartu max-w-xl w-full p-6 sm:p-8">
+      <div class="flex items-center gap-3">${logo()}</div>
+      <h1 class="mt-6 text-2xl font-bold tracking-tight">${pustaka ? 'Pustaka gagal dimuat' : 'Hubungkan ke Supabase'}</h1>
+      ${pustaka
+        ? `<p class="mt-2 text-samar">Library Supabase tidak termuat. Pastikan perangkat terhubung ke internet lalu muat ulang halaman.</p>`
+        : `<p class="mt-2 text-samar">Aplikasi belum tahu proyek Supabase mana yang dipakai. Tiga langkah:</p>
+      <ol class="mt-5 space-y-4 text-[15px]">
+        <li class="flex gap-3"><span class="chip-lembut h-6 w-6 justify-center p-0">1</span><span>Jalankan <code class="rounded bg-daunmuda px-1.5">food_rescue_v2.sql</code>, lalu <code class="rounded bg-daunmuda px-1.5">food_rescue_security_auth.sql</code> di Supabase SQL Editor.</span></li>
+        <li class="flex gap-3"><span class="chip-lembut h-6 w-6 justify-center p-0">2</span><span>Buka tombol <b>Connect</b> di dasbor proyek, salin <b>Project URL</b> dan kunci <b>publishable</b> (atau <b>anon public</b>).</span></li>
+        <li class="flex gap-3"><span class="chip-lembut h-6 w-6 justify-center p-0">3</span><span>Tempel keduanya ke <code class="rounded bg-daunmuda px-1.5">SUPABASE_URL</code> dan <code class="rounded bg-daunmuda px-1.5">SUPABASE_ANON_KEY</code> di bagian atas file ini, simpan, lalu muat ulang.</span></li>
+      </ol>
+      <p class="mt-6 text-sm text-samar">Jangan pernah memakai kunci <b>secret</b> atau <b>service_role</b> di halaman web.</p>`}
+    </div></div>`;
+}
+
+const logo = (kecil = false) => `<span class="${kecil ? 'text-lg' : 'text-xl'} font-bold tracking-[-0.02em]"><span class="text-zinc-900">Food</span><span class="text-[#F97316]">Rescue</span></span>`;
+
+/* Foto makanan: makanan_sisa tidak menyimpan foto, jadi dipilih dari kata kunci nama makanan, lalu jenis usaha. */
+const FOTO = {
+  pizza: '1513104890138-7c749659a591', ayam: '1626645738196-c2a7c87a8f58', nasi: '1603133872878-684f208fb84b',
+  roti: '1555507036-ab1f4038808a', minum: '1461023058943-07fcbe16d735', umum: '1504674900247-0877df9cc836'
+};
+const urlFoto = (id, w = 600) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=70`;
+function fotoMakanan(m, w = 600) {
+  // Foto dari penyedia (kolom foto_url) didahulukan; foto Unsplash diperkecil sesuai ukuran tampil.
+  if (m.foto_url && /^https:\/\//.test(m.foto_url))
+    return /images\.unsplash\.com/.test(m.foto_url) ? m.foto_url.replace(/([?&])w=\d+/, `$1w=${w}`) : m.foto_url;
+  const pola = [['pizza', /pizza/i], ['ayam', /ayam|chicken|nashville/i], ['nasi', /nasi|rice|mie|soto/i],
+                ['roti', /roti|kue|bakery|donat|croissant|cake/i], ['minum', /kopi|minum|teh|jus|coffee/i]];
+  for (const teks of [m.nama_makanan || '', m.jenis_usaha || '']) {
+    const cocok = pola.find(([, re]) => re.test(teks));
+    if (cocok) return urlFoto(FOTO[cocok[0]], w);
+  }
+  return urlFoto(FOTO.umum, w);
+}
+const imgMakanan = (m, kelas, w = 600) => `<img src="${fotoMakanan(m, w)}" alt="${e(m.nama_makanan)}" loading="lazy" class="${kelas}"
+  onerror="this.onerror=null;this.src='${urlFoto(FOTO.umum, w)}'">`;
+
+/* ---------- Etalase marketplace (dipakai landing & Jelajah shelter) ---------- */
+// Kartu tanpa kotak: foto dulu, metadata langsung di bawahnya.
+function kartuKatalog(m, { publik = false } = {}) {
+  const harga = hargaUntukku(m), km = jarakKe(m);
+  const pct = diskon(m.harga_normal, harga);
+  const shelterKu = S.profil?.peran === 'Shelter';
+  const diKeranjang = S.keranjang.item[m.id_makanan] || 0;
+  const r = ratingDari(m.id_penyedia);
+  const n = Math.max(1, Math.min(S.qty[m.id_makanan] || 1, m.stok_tersedia, ruangKeranjang()));
+  const stokPct = m.stok_awal ? Math.round(m.stok_tersedia / m.stok_awal * 100) : 0;
+  const w = sisaPendek(m.batas_ambil);
+  const nilai = `<span class="grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-[#F3F3F3] px-1.5 text-xs font-semibold text-zinc-900" ${r ? `title="Rata-rata dari ${r.n} ulasan"` : 'title="Belum ada ulasan"'}>${r ? r.rata.toFixed(1).replace('.', ',') : 'Baru'}</span>`;
+  const terkunci = !publik && !bolehPesan();   // shelter belum diverifikasi / akun nonaktif: hanya melihat
+  const tambah = publik || terkunci ? '' : diKeranjang
+    ? `<button class="absolute bottom-2.5 right-2.5 grid h-9 min-w-9 place-items-center rounded-full bg-[#F97316] px-2 text-sm font-semibold text-white shadow-md tabular-nums" onclick="bukaKeranjang()" aria-label="${diKeranjang} di keranjang, buka keranjang">${diKeranjang}</button>`
+    : `<button class="absolute bottom-2.5 right-2.5 grid h-9 w-9 place-items-center rounded-full bg-white text-zinc-900 shadow-md transition-colors hover:bg-[#F97316] hover:text-white" onclick="tambahCepat(${m.id_makanan})" aria-label="Tambah 1 ${e(m.satuan_makanan)} ${e(m.nama_makanan)} ke keranjang">${ic('plus', 'w-5 h-5')}</button>`;
+  const stepper = (nilaiN, fnKurang, fnTambah, maks) => `<div class="flex h-9 items-center rounded-lg bg-[#F3F3F3]" role="group" aria-label="Jumlah ${e(m.nama_makanan)}">
+      <button class="grid h-9 w-8 place-items-center text-zinc-900 disabled:text-zinc-400" onclick="${fnKurang}" aria-label="Kurangi" ${nilaiN <= (diKeranjang ? 0 : 1) ? 'disabled' : ''}>${ic('minus')}</button>
+      <span class="w-6 text-center text-sm font-semibold tabular-nums">${nilaiN}</span>
+      <button class="grid h-9 w-8 place-items-center text-zinc-900 disabled:text-zinc-400" onclick="${fnTambah}" aria-label="Tambah" ${nilaiN >= maks ? 'disabled' : ''}>${ic('plus')}</button></div>`;
+  const kaki = publik
+    ? `<button class="mt-3 w-full rounded-lg bg-[#F3F3F3] py-2 text-sm font-semibold text-zinc-900 hover:bg-zinc-200" onclick="bukaAuth('masuk')">Masuk untuk klaim</button>`
+    : terkunci
+      ? `<button class="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#F3F3F3] py-2 text-sm font-semibold text-zinc-500" onclick="keHalaman('profil')">${ic('lock', 'w-4 h-4')}${alasanTakBolehPesan()}</button>`
+    : diKeranjang
+      ? `<div class="mt-3 flex items-center gap-2">${stepper(diKeranjang, `ubahJumlah(${m.id_makanan},-1)`, `ubahJumlah(${m.id_makanan},1)`, Math.min(m.stok_tersedia, diKeranjang + ruangKeranjang()))}
+           <button class="flex-1 rounded-lg bg-[#F3F3F3] py-2 text-sm font-semibold text-zinc-900 hover:bg-zinc-200" onclick="bukaKeranjang()">Lihat keranjang</button></div>`
+      : ruangKeranjang() <= 0
+        ? `<button class="mt-3 w-full rounded-lg bg-[#F3F3F3] py-2 text-sm font-semibold text-zinc-500" onclick="peringatanBatas()">Batas pembelian tercapai</button>`
+        : `<div class="mt-3 flex items-center gap-2">${stepper(n, `ubahQty(${m.id_makanan},-1)`, `ubahQty(${m.id_makanan},1)`, Math.min(m.stok_tersedia, ruangKeranjang()))}
+           <button class="flex-1 rounded-lg bg-[#F97316] py-2 text-sm font-semibold text-white hover:bg-[#EA580C]" onclick="ajukanDariKartu(${m.id_makanan})" title="Ajukan permintaan">Klaim</button></div>`;
+  return `<article class="group flex flex-col">
+    <div class="relative h-40 w-full overflow-hidden rounded-xl bg-[#F3F3F3]">
+      ${imgMakanan(m, 'h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]')}
+      ${pct > 0 ? `<span class="absolute left-2.5 top-2.5 rounded-md bg-[#F97316] px-2 py-0.5 text-xs font-semibold text-white">Hemat ${pct}%</span>` : ''}
+      ${tambah}
+    </div>
+    <div class="pt-2.5">
+      <div class="flex items-start justify-between gap-2">
+        <h3 class="line-clamp-1 text-[15px] font-bold text-zinc-900">${e(m.nama_makanan)}</h3>${nilai}</div>
+      <p class="flex min-w-0 items-center gap-1.5 text-[13px] text-zinc-500"><span class="truncate">${e(m.nama_usaha)}</span>${km != null
+        ? `<span aria-hidden="true">·</span><span class="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap" title="Jarak dari lokasimu">${ic('map-pin', 'w-3 h-3')}${fmtKm(km)}</span>` : ''}</p>
+      <p class="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[13px]">
+        ${shelterKu ? '<span class="rounded bg-[#F3F3F3] px-1.5 text-[11px] font-semibold text-zinc-700">Harga shelter</span>' : ''}
+        <span class="text-sm font-semibold tabular-nums text-[#F97316]">${rp(harga)}</span>
+        ${pct > 0 ? `<s class="tabular-nums text-zinc-400">${rp(m.harga_normal)}</s>` : ''}
+        <span class="text-zinc-400" aria-hidden="true">·</span>
+        <span class="${kelasHitung(w)}" data-hitung="${e(m.batas_ambil)}" title="Batas ambil ${e(tgl(m.batas_ambil))}">${e(w.teks)}</span>
+      </p>
+      <div class="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-zinc-200" role="progressbar" aria-valuenow="${stokPct}" aria-valuemin="0" aria-valuemax="100" aria-label="Sisa stok">
+        <div class="h-full rounded-full bg-[#F97316]" style="width:${stokPct}%"></div></div>
+      <p class="mt-1 text-xs text-zinc-500">Tersisa ${angka(m.stok_tersedia)} dari ${angka(m.stok_awal)} ${e(m.satuan_makanan)}</p>
+      ${publik && m.harga_shelter != null && m.harga_shelter < m.harga_diskon ? `<p class="mt-0.5 text-xs text-zinc-500">Food shelter terverifikasi: ${rp(m.harga_shelter)}</p>` : ''}
+      ${kaki}
+    </div></article>`;
+}
+const kelasHitung = w => w.segera ? 'font-semibold text-[#F97316]' : w.lewat ? 'text-zinc-400' : 'text-zinc-600';
+function tambahCepat(id) {
+  if (!tambahKeKeranjang(id, 1)) return;
+  render();
+}
+function ubahQty(id, delta) {
+  const m = makananById(id); if (!m) return;
+  if (delta > 0 && (S.qty[id] || 1) >= ruangKeranjang()) { peringatanBatas(); return; }
+  S.qty[id] = Math.max(1, Math.min((S.qty[id] || 1) + delta, m.stok_tersedia, ruangKeranjang()));
+  render();
+}
+function ajukanDariKartu(id) {
+  const n = S.qty[id] || 1;
+  if (!tambahKeKeranjang(id, n)) return;
+  delete S.qty[id];
+  render();
+  bukaKeranjang();
+}
+function lompatEtalase() { render(); setTimeout(() => document.getElementById('etalase')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); }
+
+// Dua tingkat: rel ikon kategori, lalu pil urutan + satu baris dampak (data langsung).
+function barPenemuan({ publik = false } = {}) {
+  const f = S.filter;
+  const d = (publik ? S.publik.dampak : S.data.dampak) || {};
+  const restoran = S.restoranAktif;
+  const shelter = restoran != null && d.mitra_aktif != null ? Math.max(0, Number(d.mitra_aktif) - restoran) : null;
+  const dampak = [`${angka(d.porsi_diselamatkan)} porsi diselamatkan`, restoran != null ? `${angka(restoran)} restoran aktif` : '', shelter != null ? `${angka(shelter)} shelter` : ''].filter(Boolean).join(' · ');
+  return `<nav class="gulir-x flex gap-7 overflow-x-auto border-b border-zinc-200" aria-label="Kategori">
+      ${FILTER_KATEGORI.map(([id, l, i]) => { const on = f.kategori === id; return `<button class="flex flex-col items-center gap-1.5 whitespace-nowrap border-b-2 py-3 text-xs ${on ? 'border-[#F97316] font-semibold text-zinc-900' : 'border-transparent font-medium text-zinc-500 hover:text-zinc-900'}"
+        aria-pressed="${on}" onclick="S.filter.kategori='${id}';render()">${ic(i, 'w-[22px] h-[22px]')}${l}</button>`; }).join('')}
+    </nav>
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="gulir-x flex gap-2 overflow-x-auto" role="group" aria-label="Urutkan">
+        ${URUTAN.map(([v, l]) => { const on = f.urut === v; return `<button class="whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${on ? 'bg-zinc-900 text-white' : 'bg-[#F3F3F3] text-zinc-900 hover:bg-zinc-200'}" aria-pressed="${on}" onclick="pilihUrut('${v}')">${v === 'dekat' ? ic('navigation', 'w-3.5 h-3.5 inline -mt-0.5 mr-1') : ''}${l}</button>`; }).join('')}
+      </div>
+      <p class="text-[13px] text-zinc-500 tabular-nums">${dampak}</p>
+    </div>`;
+}
+
+function gridEtalase(semua, { publik = false } = {}) {
+  const list = saringEtalase(semua);
+  const adaFilter = S.filter.q || S.filter.kategori;
+  return `<div id="etalase" class="scroll-mt-24">
+    ${barPenemuan({ publik })}
+    <div class="mt-6 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="text-xl font-bold">${S.filter.kategori === 'segera' ? 'Segera berakhir' : 'Tersedia sekarang'}
+        <span class="text-sm font-normal text-zinc-500">${list.length} dari ${semua.length}${S.filter.q ? ` untuk "${e(S.filter.q)}"` : ''}</span></h2>
+      ${adaFilter ? `<button class="rounded-full bg-[#F3F3F3] px-3 py-1.5 text-sm font-medium text-zinc-900 hover:bg-zinc-200" onclick="S.filter.q='';S.filter.kategori='';render()">Hapus filter</button>` : ''}
+    </div>
+    <div class="mt-4">${list.length
+      ? `<div class="grid gap-x-5 gap-y-8 min-[520px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">${list.map(m => kartuKatalog(m, { publik })).join('')}</div>`
+      : semua.length
+        ? kosong('Tidak ada yang cocok', 'Coba kata kunci lain atau pilih kategori lain.', `<button class="rounded-full bg-[#F3F3F3] px-4 py-2 text-sm font-semibold hover:bg-zinc-200" onclick="S.filter.q='';S.filter.kategori='';render()">Hapus filter</button>`, 'search')
+        : kosong('Etalase sedang kosong', 'Penyedia biasanya memasang surplus menjelang tutup dapur.', '', 'utensils')}</div>
+  </div>`;
+}
+
+/* ---------- Header marketplace ---------- */
+const pilLokasi = () => `<span class="hidden items-center gap-1.5 rounded-full bg-[#F3F3F3] px-3.5 py-2 text-sm font-medium text-zinc-900 sm:inline-flex">${ic('map-pin', 'w-4 h-4')}Malang, Jawa Timur</span>`;
+function kolomCari() {
+  return `<div class="relative w-full">
+    <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-zinc-900">${ic('search')}</span>
+    <input class="h-11 w-full rounded-full border border-transparent bg-[#F3F3F3] pl-11 pr-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-zinc-900 focus:bg-white focus:outline-none"
+      type="search" value="${e(S.filter.q)}" placeholder="Cari makanan surplus, restoran, atau lokasi di Malang..." aria-label="Cari makanan surplus" oninput="cariEtalase(this.value)">
+  </div>`;
+}
+function cariEtalase(v) {
+  S.filter.q = v;
+  if (bisaPesan() && S.halaman !== 'jelajah') S.halaman = 'jelajah';
+  renderTunda();
+}
+
+function vLanding() {
+  const kat = tersedia(S.publik.makanan);
+  return `
+  <header class="sticky top-0 z-40 border-b border-zinc-200 bg-white">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6">
+      <a href="#" class="flex items-center gap-3" aria-label="Food Rescue, beranda">${logo()}</a>${pilLokasi()}
+      <div class="order-last w-full md:order-none md:mx-auto md:w-auto md:max-w-2xl md:flex-1">${kolomCari()}</div>
+      <div class="ml-auto flex items-center gap-2 md:ml-0">
+        <button class="rounded-full bg-[#F3F3F3] px-4 py-2 text-sm font-semibold text-zinc-900 hover:bg-zinc-200" onclick="bukaAuth('masuk')">Masuk</button>
+        <button class="rounded-full bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]" onclick="bukaAuth('daftar')">Daftar</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-4 pb-16 pt-4 sm:px-6">
+    ${gridEtalase(kat, { publik: true })}
+
+    <section id="cara" class="mt-16 border-t border-zinc-200 pt-10">
+      <h2 class="text-xl font-bold">Cara kerja</h2>
+      <p class="mt-1 text-sm text-zinc-500">Restoran di Malang menjual makanan surplus yang masih layak dengan harga rescue. Siapa pun bisa membeli lalu menjemputnya; food shelter juga membagikannya ke yang membutuhkan. Mendukung SDG 2 dan SDG 12.</p>
+      <ol class="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        ${[['store', 'Penyedia memasang surplus', 'Stok, harga rescue, dan batas ambil diisi dalam satu menit.'],
+           ['shopping-bag', 'Pembeli atau shelter memesan', 'Pilih makanan dari satu penyedia agar cukup sekali jemput.'],
+           ['wallet', 'Bayar lalu jemput', 'Bayar lewat QRIS atau transfer, lalu jemput sesuai jadwal.'],
+           ['hand-heart', 'Shelter membagikan', 'Shelter mencatat berapa orang yang menerima makanan.']]
+          .map(([i, j, t], n) => `<li class="flex gap-3">
+              <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#F3F3F3] text-zinc-900">${ic(i, 'w-5 h-5')}</span>
+              <div><h3 class="font-semibold">${n + 1}. ${j}</h3><p class="mt-0.5 text-sm text-zinc-500">${t}</p></div></li>`).join('')}
+      </ol>
+    </section>
+  </main>
+
+  <footer class="border-t border-zinc-200 bg-white">
+    <div class="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-8 text-sm text-zinc-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      ${logo(true)}
+      <p>Dibuat oleh Adrian Lorenzo Sidharta, Rizky Putra Afhani, dan Filemon Diwangkara Bani Saptaji.</p>
+    </div>
+  </footer>`;
+}
+
+/* ---------- Auth modal ---------- */
+function bukaAuth(tab = 'masuk', peran = null) {
+  S.authTab = tab; S.daftarPeran = peran;
+  renderAuth();
+}
+function renderAuth(pesan = '') {
+  const t = S.authTab;
+  const tabBtn = (id, l) => `<button class="flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${t === id ? 'bg-kartu shadow-sm text-tinta' : 'text-samar hover:text-tinta'}" onclick="S.authTab='${id}';renderAuth()">${l}</button>`;
+  bukaModal(`
+    ${kepala(t === 'masuk' ? 'Masuk ke Food Rescue' : 'Buat akun', t === 'masuk' ? 'Lanjutkan menyelamatkan makanan hari ini.' : 'Untuk pembeli, food shelter, dan restoran di Malang.')}
+    <div class="px-5 sm:px-6 pb-6">
+      <div class="flex gap-1 rounded-xl bg-halus border border-garis p-1">${tabBtn('masuk', 'Masuk')}${tabBtn('daftar', 'Daftar')}</div>
+      ${pesan ? `<div class="mt-4 rounded-xl bg-cabaimuda px-4 py-3 text-sm text-cabaiteks" role="alert">${pesan}</div>` : ''}
+      ${t === 'masuk' ? formMasuk() : formDaftar()}
+    </div>`, { lebar: 'max-w-lg' });
+}
+function formMasuk() {
+  return `
+    <form class="mt-5 grid gap-4" onsubmit="masuk(event)">
+      <label class="lbl">Email<input class="input" name="email" type="email" autocomplete="email" required></label>
+      <label class="lbl">Kata sandi<input class="input" name="sandi" type="password" autocomplete="current-password" required minlength="6"></label>
+      <button class="btn-utama w-full py-3">${ic('log-in')}Masuk</button>
+    </form>
+    <div class="${SANDI_DEMO ? '' : 'hidden '}mt-6 rounded-2xl border border-dashed border-garis p-4">
+      <p class="text-sm font-bold flex items-center gap-2">${ic('flask-conical')}Akses akun demo (untuk pengujian)</p>
+      <p class="mt-1 text-xs text-samar">Masuk langsung dengan data contoh yang sudah terisi.</p>
+      <div class="mt-3 grid gap-2">
+        ${AKUN_DEMO.map((a, i) => `<button class="btn-garis justify-start text-left" onclick="masukDemo(${i}, this)">
+          <span class="grid h-8 w-8 place-items-center rounded-lg bg-daunmuda text-dauntinta">${ic(a.ikon)}</span>
+          <span class="min-w-0"><span class="block">${NAMA_PERAN[a.peran]}</span>
+          <span class="block text-xs font-normal text-samar truncate">${e(a.org)}</span></span>
+          <span class="ml-auto text-samar">${ic('chevron-right')}</span></button>`).join('')}
+      </div>
+    </div>`;
+}
+function formDaftar() {
+  const p = S.daftarPeran;
+  const pilih = (id, ikon, judul, teks) => `<button type="button" onclick="S.daftarPeran='${id}';renderAuth()"
+    class="kartu p-4 text-left transition hover:border-daun ${p === id ? 'border-daun ring-2 ring-daun/30' : ''}" aria-pressed="${p === id}">
+    <span class="grid h-9 w-9 place-items-center rounded-lg bg-daunmuda text-dauntinta">${ic(ikon)}</span>
+    <span class="mt-3 block font-bold">${judul}</span><span class="mt-0.5 block text-xs text-samar">${teks}</span></button>`;
+  return `
+    <p class="mt-5 text-sm font-semibold">Saya mendaftar sebagai</p>
+    <div class="mt-2 grid gap-3 sm:grid-cols-3">
+      ${pilih('Pembeli', 'shopping-bag', 'Pembeli', 'Beli makanan surplus lalu ambil sendiri')}
+      ${pilih('Shelter', 'heart-handshake', 'Food shelter', 'Panti, dapur umum, komunitas sosial')}
+      ${pilih('Penyedia', 'store', 'Penyedia makanan', 'Restoran, kafe, katering, toko roti')}
+    </div>
+    ${p ? `<form class="mt-5 grid gap-4" onsubmit="daftar(event)">
+      ${fieldOrganisasi(p)}
+      <div class="grid gap-4 sm:grid-cols-2">
+        <label class="lbl">Email<input class="input" name="email" type="email" autocomplete="email" required></label>
+        <label class="lbl">Kata sandi<input class="input" name="sandi" type="password" autocomplete="new-password" required minlength="6"><span class="petunjuk">Minimal 6 karakter</span></label>
+      </div>
+      <button class="btn-utama w-full py-3">${ic('user-plus')}Buat akun</button>
+    </form>` : ''}`;
+}
+/* ---------- Pemilih lokasi (peta OpenStreetMap via Leaflet) ---------- */
+const PUSAT_MALANG = [-7.9666, 112.6326];
+// Isian titik lokasi: peta + tombol lokasi browser + input tersembunyi latitude/longitude di form yang sama.
+const kolomLokasi = (lat, lng, label = 'Titik lokasi di peta') => `<div class="grid gap-2">
+    <p class="text-sm font-medium text-tinta">${label} <span class="petunjuk">Ketuk peta atau seret penanda. Dipakai untuk urutan "Terdekat dari saya".</span></p>
+    <div class="h-56 w-full overflow-hidden rounded-[10px] border border-garistegas bg-[#F3F3F3]" data-peta role="application" aria-label="Peta untuk memilih lokasi"></div>
+    <div class="flex flex-wrap items-center gap-2"><button type="button" class="btn-garis py-2" onclick="lokasiSaya(this)">${ic('locate-fixed')}Gunakan lokasi saya</button>
+      <span class="text-xs text-samar" data-peta-teks></span></div>
+    <input type="hidden" name="latitude" value="${lat ?? ''}"><input type="hidden" name="longitude" value="${lng ?? ''}"></div>`;
+function pasangPeta() {
+  if (!window.L) return;
+  document.querySelectorAll('[data-peta]:not([data-siap])').forEach(el => {
+    el.dataset.siap = '1';
+    const form = el.closest('form'), iLat = form.elements.latitude, iLng = form.elements.longitude;
+    const ada = iLat.value !== '' && iLng.value !== '';
+    const titik = ada ? [+iLat.value, +iLng.value] : PUSAT_MALANG;
+    const peta = L.map(el, { scrollWheelZoom: false }).setView(titik, ada ? 16 : 13);
+    // Ubin peta Esri World Street Map: tanpa API key dan tidak bergantung Referer.
+    // (tile.openstreetmap.org memblokir halaman yang dibuka langsung sebagai file; CARTO kini butuh API key.)
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19,
+      attribution: 'Peta &copy; <a href="https://www.esri.com">Esri</a>, HERE, Garmin, &copy; OpenStreetMap' }).addTo(peta);
+    const pin = L.marker(titik, { draggable: true, keyboard: false });
+    if (ada) pin.addTo(peta);
+    const teks = () => { const t = form.querySelector('[data-peta-teks]');
+      if (t) t.textContent = iLat.value ? `Titik dipilih: ${(+iLat.value).toFixed(5)}, ${(+iLng.value).toFixed(5)}` : 'Belum ada titik. Ketuk peta untuk memilih.'; };
+    const atur = (ll, dekatkan) => { iLat.value = (+ll.lat).toFixed(6); iLng.value = (+ll.lng).toFixed(6);
+      if (!peta.hasLayer(pin)) pin.addTo(peta); pin.setLatLng(ll); if (dekatkan) peta.setView(ll, 16); teks(); };
+    peta.on('click', ev => atur(ev.latlng));
+    pin.on('dragend', () => atur(pin.getLatLng()));
+    el._atur = atur; teks();
+    setTimeout(() => peta.invalidateSize(), 250);
+  });
+}
+function lokasiSaya(tombol) {
+  const el = tombol.closest('form').querySelector('[data-peta]');
+  if (!navigator.geolocation) return toast('peringatan', 'Lokasi tidak tersedia', 'Browser ini tidak mendukung lokasi. Ketuk titikmu di peta.');
+  navigator.geolocation.getCurrentPosition(p => el?._atur?.({ lat: p.coords.latitude, lng: p.coords.longitude }, true),
+    () => toast('peringatan', 'Lokasi tidak diizinkan', 'Izinkan akses lokasi di browser, atau ketuk titikmu di peta.'), { enableHighAccuracy: true, timeout: 10000 });
+}
+
+function fieldOrganisasi(p, isi = {}) {
+  const telp = `pattern="[0-9+][0-9]{7,}" title="Angka saja, minimal 8 digit" inputmode="tel"`;
+  const lokasi = kolomLokasi(isi.latitude, isi.longitude);
+  if (p === 'Pembeli') return `
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="lbl">Nama lengkap<input class="input" name="nama_pembeli" required maxlength="255" autocomplete="name" value="${e(isi.nama_pembeli || isi.nama_lengkap)}" placeholder="Rina Pratiwi"></label>
+      <label class="lbl">Nomor telepon<input class="input" name="telp_pembeli" required ${telp} autocomplete="tel" value="${e(isi.telp_pembeli)}" placeholder="0812…"><span class="petunjuk">Dipakai penyedia saat kamu menjemput</span></label>
+    </div>
+    <label class="lbl">Alamat<input class="input" name="alamat" required maxlength="255" autocomplete="street-address" value="${e(isi.alamat)}" placeholder="Jl. Ijen No. 25, Malang"></label>
+    ${lokasi}`;
+  return p === 'Penyedia' ? `
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="lbl">Nama usaha<input class="input" name="nama_usaha" required maxlength="255" value="${e(isi.nama_usaha)}" placeholder="Warung Bu Sri"></label>
+      <label class="lbl">Jenis usaha<input class="input" name="jenis_usaha" required maxlength="100" value="${e(isi.jenis_usaha)}" placeholder="Nasi campur, bakery…" list="jenis-list"></label>
+    </div>
+    <datalist id="jenis-list">${['Pizza', 'Fried Chicken', 'Ayam Rempah', 'Bakery', 'Nasi Campur', 'Katering', 'Kafe', 'Minuman'].map(j => `<option value="${j}">`).join('')}</datalist>
+    <label class="lbl">Alamat penjemputan<input class="input" name="alamat" required maxlength="255" value="${e(isi.alamat)}" placeholder="Jl. Ijen No. 5, Malang"></label>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="lbl">Nomor telepon<input class="input" name="no_telp" required ${telp} value="${e(isi.no_telp)}" placeholder="0812…"></label>
+      <label class="lbl">Nama penanggung jawab<input class="input" name="nama_lengkap" required maxlength="255" value="${e(isi.nama_lengkap)}"></label>
+    </div>
+    ${lokasi}` : `
+    <label class="lbl">Nama shelter / organisasi<input class="input" name="nama_shelter" required maxlength="255" value="${e(isi.nama_shelter)}" placeholder="Panti Asuhan Kasih"></label>
+    <label class="lbl">Alamat<input class="input" name="alamat" required maxlength="255" value="${e(isi.alamat)}" placeholder="Jl. Kawi No. 9, Malang"></label>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="lbl">Nomor telepon<input class="input" name="telp_shelter" required ${telp} value="${e(isi.telp_shelter)}" placeholder="0812…"></label>
+      <label class="lbl">Penanggung jawab<input class="input" name="penanggung_jawab" required maxlength="255" value="${e(isi.penanggung_jawab)}"></label>
+    </div>
+    ${lokasi}`;
+}
+function dataOrganisasi(f, peran) {
+  const d = { peran };
+  ['nama_usaha', 'jenis_usaha', 'alamat', 'no_telp', 'nama_lengkap', 'nama_shelter', 'telp_shelter', 'penanggung_jawab', 'nama_pembeli', 'telp_pembeli', 'latitude', 'longitude']
+    .forEach(k => { if (f[k] != null) d[k] = String(f[k]).trim(); });
+  if (peran === 'Shelter') d.nama_lengkap = d.penanggung_jawab;
+  if (peran === 'Pembeli') d.nama_lengkap = d.nama_pembeli;
+  return d;
+}
+
+async function masuk(ev, email, sandi) {
+  ev?.preventDefault?.();
+  const f = ev?.target?.tagName === 'FORM' ? Object.fromEntries(new FormData(ev.target)) : { email, sandi };
+  const tombol = ev?.submitter;
+  if (tombol) tombol.disabled = true;
+  try {
+    const { error } = await S.sb.auth.signInWithPassword({ email: f.email.trim(), password: f.sandi });
+    if (error) throw error;
+    tutupModal();
+    toast('sukses', 'Berhasil masuk');
+  } catch (err) {
+    let pesan = e(pesanError(err));
+    if (/foodrescue\.id$/.test(f.email) && /Invalid login/i.test(err.message))
+      pesan += ' Akun demo belum diaktifkan di proyek Supabase ini. Lihat bagian "CARA MENGAKTIFKAN AKUN DEMO" di akhir food_rescue_security_auth.sql.';
+    renderAuth(pesan);
+  } finally { if (tombol) tombol.disabled = false; }
+}
+function masukDemo(i, tombol) {
+  tombol.disabled = true;
+  tombol.querySelector('span.ml-auto').innerHTML = ic('loader-circle', 'w-4 h-4 animate-spin'); icons();
+  masuk(null, AKUN_DEMO[i].email, SANDI_DEMO);
+}
+async function daftar(ev) {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  const tombol = ev.submitter; tombol.disabled = true;
+  try {
+    const { data, error } = await S.sb.auth.signUp({
+      email: f.email.trim(), password: f.sandi,
+      options: { data: dataOrganisasi(f, S.daftarPeran), emailRedirectTo: location.href.split('#')[0] }
+    });
+    if (error) throw error;
+    if (!data.session) {
+      bukaModal(`${kepala('Cek email kamu')}
+        <div class="px-5 sm:px-6 pb-6 text-center"><div class="flex justify-center">${ikonBulat('mail')}</div>
+          <p class="mt-4 text-samar">Kami mengirim tautan konfirmasi ke <b class="text-tinta">${e(f.email)}</b>. Buka tautan itu, lalu masuk dengan email dan kata sandi yang sama.</p>
+          <button class="btn-utama mt-6 w-full" onclick="bukaAuth('masuk')">Ke halaman masuk</button></div>`, { lebar: 'max-w-md' });
+    } else {
+      tutupModal();
+      toast('sukses', 'Akun dibuat', S.daftarPeran === 'Pembeli' ? 'Selamat datang di Food Rescue.'
+        : 'Admin akan memverifikasi data organisasimu dulu. Statusnya bisa dilihat di halaman Profil.');
+    }
+  } catch (err) {
+    renderAuth(e(pesanError(err)));
+  } finally { if (document.body.contains(tombol)) tombol.disabled = false; }
+}
+
+/* ---------- Onboarding (akun tanpa profil) ---------- */
+function vOnboarding() {
+  const meta = S.session.user.user_metadata || {};
+  // Akun demo tidak boleh membuat profil baru: profilnya sudah ada di database, hanya belum tertaut.
+  if (/^demo\.[a-z]+@foodrescue\.id$/i.test(S.session.user.email || '')) return `<div class="min-h-screen grid place-items-center px-4 py-10">
+    <div class="kartu max-w-lg w-full p-6 sm:p-8">
+      <div class="flex items-center justify-between">${logo()}<button class="btn-hantu" onclick="keluar()">${ic('log-out')}Keluar</button></div>
+      <h1 class="mt-6 text-xl font-bold">Akun demo belum ditautkan</h1>
+      <p class="mt-2 text-samar">Akun <b class="text-tinta">${e(S.session.user.email)}</b> berhasil masuk, tapi belum terhubung ke profil demo di database. Ini terjadi bila akun Auth dibuat sebelum skrip SQL dijalankan, atau pernah dihapus lalu dibuat ulang.</p>
+      <p class="mt-4 text-sm font-semibold">Perbaikan (sekali saja), di Supabase → SQL Editor:</p>
+      <pre class="mt-2 overflow-x-auto rounded-lg bg-[#F3F3F3] px-3 py-2 text-sm">select * from fn_tautkan_akun_demo();</pre>
+      <p class="mt-2 text-sm text-samar">Kolom <b>tertaut</b> harus <b>true</b>. Setelah itu tekan tombol di bawah.</p>
+      <button class="btn-utama mt-6 w-full py-3" onclick="aturSesi(S.session,true)">${ic('refresh-cw')}Coba lagi</button>
+    </div></div>`;
+  const p = S.daftarPeran || (['Penyedia', 'Shelter', 'Pembeli'].includes(meta.peran) ? meta.peran : null);
+  const pilih = (id, ikon, judul) => `<button type="button" onclick="S.daftarPeran='${id}';render()"
+    class="kartu flex items-center gap-3 p-4 text-left hover:border-daun ${p === id ? 'border-daun ring-2 ring-daun/30' : ''}" aria-pressed="${p === id}">
+    <span class="grid h-9 w-9 place-items-center rounded-lg bg-daunmuda text-dauntinta">${ic(ikon)}</span><span class="font-bold">${judul}</span></button>`;
+  return `<div class="min-h-screen px-4 py-10">
+    <div class="mx-auto max-w-xl">
+      <div class="flex items-center justify-between">${logo()}
+        <button class="btn-hantu" onclick="keluar()">${ic('log-out')}Keluar</button></div>
+      <div class="kartu mt-8 p-6 sm:p-8">
+        <h1 class="text-2xl font-bold tracking-tight">Lengkapi profil</h1>
+        <p class="mt-2 text-samar">Akun <b class="text-tinta">${e(S.session.user.email)}</b> sudah aktif, tapi belum punya profil. Isi data di bawah sekali saja.</p>
+        <div class="mt-6 grid gap-3 sm:grid-cols-3">${pilih('Pembeli', 'shopping-bag', 'Pembeli')}${pilih('Shelter', 'heart-handshake', 'Food shelter')}${pilih('Penyedia', 'store', 'Penyedia makanan')}</div>
+        ${p ? `<form class="mt-6 grid gap-4" onsubmit="lengkapiProfil(event,'${p}')">${fieldOrganisasi(p, meta)}
+          <button class="btn-utama w-full py-3">${ic('check')}Simpan profil</button></form>` : ''}
+      </div></div></div>`;
+}
+async function lengkapiProfil(ev, peran) {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  const tombol = ev.submitter; tombol.disabled = true;
+  try {
+    await q(S.sb.rpc('fn_lengkapi_profil', { p_data: dataOrganisasi(f, peran) }));
+    toast('sukses', 'Profil tersimpan', 'Akun kamu siap dipakai.');
+    S.daftarPeran = null;
+    await aturSesi(S.session, true);
+  } catch (err) {
+    toast('error', 'Profil belum tersimpan', e(pesanError(err)));
+    tombol.disabled = false;
+  }
+}
+
+/* =====================================================================
+   9. KERANGKA APLIKASI (sidebar, header, bottom nav)
+   ===================================================================== */
+function namaOrg() {
+  if (S.profil?.peran === 'Admin') return 'Admin Food Rescue';
+  return S.org?.nama_usaha || S.org?.nama_shelter || S.org?.nama_pembeli || S.profil?.nama_lengkap || '';
+}
+function jumlahKeranjang() { return Object.values(S.keranjang.item).reduce((a, b) => a + b, 0); }
+
+function vShell() {
+  const peran = S.profil.peran, nav = NAV[peran], [judul, sub] = JUDUL[S.halaman] || ['', ''];
+  const nonaktif = S.org && S.org.aktif === false;
+  const minta = S.data.minta || [];
+  const inisial = (namaOrg() || '?').trim().charAt(0).toUpperCase();
+  const lencana = (n, kelas = '') => n ? `<span class="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-zinc-900 px-1 text-[11px] font-bold text-white tabular-nums ${kelas}">${n}</span>` : '';
+  const tombolKeranjang = `
+      <button class="inline-flex items-center gap-1.5 rounded-full bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]" onclick="bukaKeranjang()" aria-label="Keranjang, ${jumlahKeranjang()} porsi">${ic('shopping-bag')}<span>Keranjang · ${jumlahKeranjang()}</span></button>`;
+  const kanan = {
+    Shelter: tombolKeranjang,
+    Pembeli: tombolKeranjang,
+    Penyedia: `
+      <button class="relative inline-flex items-center gap-1.5 rounded-full bg-[#F3F3F3] px-3.5 py-2 text-sm font-semibold text-zinc-900 hover:bg-zinc-200" onclick="keHalaman('antrean')" title="Permintaan menunggu">${ic('inbox')}<span class="hidden lg:inline">Antrean</span>${lencana(minta.filter(p => p.status_permintaan === 'Menunggu').length)}</button>
+      <button class="hidden items-center gap-1.5 rounded-full bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C] sm:inline-flex" onclick="bukaFormMakanan()">${ic('plus')}Tambah Makanan</button>`,
+    Admin: ''
+  }[peran];
+
+  return `<div class="min-h-screen">
+    <header class="sticky top-0 z-40 border-b border-zinc-200 bg-white">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3 sm:px-6">
+        <button class="flex items-center" onclick="keHalaman('${nav[0].id}')" aria-label="Beranda">${logo()}</button>${pilLokasi()}
+        ${bisaPesan() ? `<div class="order-last w-full md:order-none md:mx-auto md:w-auto md:max-w-xl md:flex-1">${kolomCari()}</div>` : '<div class="flex-1"></div>'}
+        <div class="ml-auto flex items-center gap-2 md:ml-0">
+          ${kanan}
+          <div class="flex items-center gap-2 rounded-full bg-[#F3F3F3] py-1 pl-1 pr-1 sm:pr-3" title="${e(S.session.user.email)}">
+            <span class="grid h-7 w-7 place-items-center rounded-full bg-white text-xs font-bold text-zinc-900">${e(inisial)}</span>
+            <span class="hidden max-w-[150px] truncate text-sm font-semibold text-zinc-900 lg:block">${e(namaOrg())}</span>
+          </div>
+          <button class="btn-ikon !hidden sm:!inline-grid" onclick="segarkanManual(this)" aria-label="Muat ulang data" title="Muat ulang">${ic('refresh-cw', 'w-[18px] h-[18px]')}</button>
+          <button class="btn-ikon" onclick="keluar()" aria-label="Keluar" title="Keluar">${ic('log-out', 'w-[18px] h-[18px]')}</button>
+        </div>
+      </div>
+      <nav class="mx-auto hidden max-w-7xl gap-1 px-4 sm:px-6 lg:flex" aria-label="Navigasi utama">
+        ${nav.map(n => { const v = n.badge?.(), kini = S.halaman === n.id; return `<button onclick="keHalaman('${n.id}')" ${kini ? 'aria-current="page"' : ''}
+          class="relative flex items-center gap-2 px-3 py-3 text-sm transition-colors ${kini ? 'font-semibold text-zinc-900' : 'font-medium text-zinc-500 hover:text-zinc-900'}">
+          ${ic(n.ikon, 'w-[18px] h-[18px]')}${n.label}${v ? `<span class="grid h-5 min-w-5 place-items-center rounded-full bg-zinc-900 px-1.5 text-[11px] font-semibold text-white tabular-nums">${v}</span>` : ''}
+          ${kini ? '<span class="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#F97316]"></span>' : ''}</button>`; }).join('')}
+      </nav>
+    </header>
+
+    <main class="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pt-8">
+      ${bannerStatus(peran, nonaktif)}
+      ${S.halaman === 'jelajah' ? '' : `<div class="mb-6"><h1 class="text-2xl font-bold tracking-tight sm:text-[28px]">${judul}</h1><p class="mt-1 text-samar">${sub}</p></div>`}
+      ${S.memuat ? skeleton() : halaman()}
+    </main>
+
+    <nav class="bg-white fixed inset-x-0 bottom-0 z-30 grid border-t border-garis pb-[env(safe-area-inset-bottom)] lg:hidden"
+         style="grid-template-columns:repeat(${nav.length},minmax(0,1fr))" aria-label="Navigasi utama">
+      ${nav.map(n => { const v = n.badge?.(); return `<button onclick="keHalaman('${n.id}')" ${S.halaman === n.id ? 'aria-current="page"' : ''}
+        class="relative flex flex-col items-center gap-1 px-1 py-2.5 text-[11px] font-semibold ${S.halaman === n.id ? 'text-dauntinta' : 'text-samar'}">
+        ${ic(n.ikon, 'w-5 h-5')}<span class="max-w-full truncate">${n.pendek}</span>
+        ${v ? `<span class="absolute left-1/2 top-1.5 ml-2 chip-tunggu h-4 min-w-4 justify-center px-1 text-[10px] tabular-nums">${v}</span>` : ''}</button>`; }).join('')}
+    </nav>
+  </div>`;
+}
+// Banner status akun: nonaktif, menunggu verifikasi, atau verifikasi ditolak.
+function bannerStatus(peran, nonaktif) {
+  const kotak = (ikon, judul, teks, aksi = '') => `<div class="mb-6 flex flex-wrap items-start gap-3 rounded-xl border border-zinc-200 bg-[#F3F3F3] px-4 py-3 text-sm">
+    <span class="mt-0.5 text-zinc-700">${ic(ikon, 'w-5 h-5')}</span><div class="min-w-[220px] flex-1"><p class="font-semibold text-zinc-900">${judul}</p><p class="text-zinc-600">${teks}</p></div>${aksi}</div>`;
+  if (nonaktif) return kotak('triangle-alert', 'Akun dinonaktifkan admin',
+    peran === 'Penyedia' ? 'Makananmu tidak tampil di etalase dan tidak bisa dipesan. Hubungi admin Food Rescue.' : 'Kamu masih bisa melihat etalase, tapi belum bisa memesan. Hubungi admin Food Rescue.');
+  if (!['Penyedia', 'Shelter'].includes(peran) || !S.org) return '';
+  const st = S.org.status_verifikasi;
+  if (st === 'Menunggu') return kotak('hourglass', 'Menunggu verifikasi admin',
+    peran === 'Penyedia' ? 'Admin sedang memeriksa data usahamu. Setelah disetujui, kamu bisa memasang makanan surplus.' : 'Admin sedang memeriksa data shelter. Kamu sudah bisa melihat etalase; pemesanan terbuka setelah disetujui.',
+    S.halaman === 'profil' ? '' : `<button class="rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold text-zinc-900 hover:bg-zinc-200" onclick="keHalaman('profil')">Lihat profil</button>`);
+  if (st === 'Ditolak') return kotak('circle-x', 'Verifikasi ditolak',
+    `${S.org.catatan_verifikasi ? `Catatan admin: ${e(S.org.catatan_verifikasi)}. ` : ''}Perbaiki data di halaman Profil, lalu simpan untuk mengajukan ulang.`,
+    S.halaman === 'profil' ? '' : `<button class="rounded-full bg-[#F97316] px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-[#EA580C]" onclick="keHalaman('profil')">Perbaiki profil</button>`);
+  return '';
+}
+async function segarkanManual(tombol) {
+  tombol.classList.add('animate-spin');
+  await segarkan();
+  toast('info', 'Data diperbarui');
+}
+
+function halaman() {
+  return ({
+    ringkasan: vRingkasan, makanan: vMakanan, antrean: vAntrean, verifikasi: vVerifikasi,
+    jelajah: vJelajah, permintaan: vPermintaan, distribusi: vDistribusi,
+    analitik: vAnalitik, mitra: vMitra, semua: vSemua, ulasan: vUlasan,
+    data: vKelolaData, profil: vProfil
+  }[S.halaman] || (() => ''))();
+}
+
+/* =====================================================================
+   10. SHELTER
+   ===================================================================== */
+function vJelajah() {
+  const semua = tersedia(S.data.makanan || []);
+  const keranjangPenyedia = S.keranjang.id_penyedia && (S.data.makanan || []).find(m => m.id_penyedia === S.keranjang.id_penyedia)?.nama_usaha;
+  return `
+    ${gridEtalase(semua)}
+    ${keranjangPenyedia ? `<p class="mt-8 flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4 text-sm text-zinc-500">${ic('info', 'w-4 h-4')}Keranjangmu berisi ${jumlahKeranjang()} porsi dari <b class="font-semibold text-zinc-900">${e(keranjangPenyedia)}</b>. Makanan dari penyedia lain perlu permintaan terpisah.</p>` : ''}`;
+}
+let _tunda;
+function renderTunda() {
+  clearTimeout(_tunda);
+  _tunda = setTimeout(() => {
+    const el = document.activeElement, pos = el?.selectionStart;
+    render();
+    const baru = $('input[type=search]');
+    if (baru && el?.type === 'search') { baru.focus(); try { baru.setSelectionRange(pos, pos); } catch (_) {} }
+  }, 180);
+}
+
+// Mengembalikan true bila makanan masuk keranjang (false bila perlu ganti penyedia).
+function tambahKeKeranjang(id, n = 1) {
+  const m = makananById(id); if (!m) return false;
+  if (!bolehPesan()) { toast('peringatan', alasanTakBolehPesan(), 'Pemesanan terbuka setelah akunmu diverifikasi dan aktif. Lihat halaman Profil.'); return false; }
+  const k = S.keranjang;
+  if (k.id_penyedia && k.id_penyedia !== m.id_penyedia && jumlahKeranjang() > 0) {
+    const lama = (S.data.makanan || []).find(x => x.id_penyedia === k.id_penyedia)?.nama_usaha || 'penyedia lain';
+    S.konfirmasiCb = () => { S.keranjang = { id_penyedia: m.id_penyedia, item: { [id]: Math.min(n, m.stok_tersedia) } }; delete S.qty[id]; tutupModal(); render(); bukaKeranjang(); toast('sukses', 'Keranjang diganti', `Sekarang berisi makanan dari ${e(m.nama_usaha)}.`); };
+    bukaModal(`${kepala('Satu permintaan, satu penyedia')}
+      <div class="px-5 sm:px-6 pb-6">
+        <div class="rounded-xl bg-daunmuda p-4 text-sm"><p>Keranjangmu berisi makanan dari <b>${e(lama)}</b>, sedangkan <b>${e(m.nama_makanan)}</b> berasal dari <b>${e(m.nama_usaha)}</b>.</p>
+          <p class="mt-2 text-samar">Setiap permintaan dijemput dari satu alamat dan dibayar ke satu penyedia, jadi makanan dari penyedia berbeda harus diajukan terpisah.</p></div>
+        <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button class="btn-garis" onclick="tutupModal();bukaKeranjang()">Ajukan keranjang dulu</button>
+          <button class="btn-utama" onclick="S.konfirmasiCb()">Kosongkan & ganti penyedia</button></div></div>`, { lebar: 'max-w-md' });
+    return false;
+  }
+  const ruang = ruangKeranjang();
+  if (ruang <= 0) { peringatanBatas(); return false; }
+  if (n > ruang) { toast('peringatan', 'Jumlah disesuaikan', `Batas pemesanan: hanya ${ruang} porsi lagi yang bisa ditambahkan.`); n = ruang; }
+  k.id_penyedia = m.id_penyedia;
+  k.item[id] = Math.min((k.item[id] || 0) + n, m.stok_tersedia);
+  return true;
+}
+// Batas pemesanan per peran (dari fn_batas_pemesan di database): pembeli 5/10, shelter 50/50.
+function batasKeranjang() {
+  if (!bisaPesan() || !S.batas) return Infinity;
+  const sisa = S.batas.sisa_hari_ini ?? S.batas.per_hari;
+  return Math.max(0, Math.min(S.batas.per_permintaan, sisa));
+}
+const ruangKeranjang = () => batasKeranjang() - jumlahKeranjang();
+function peringatanBatas() {
+  if (Date.now() - (S.batasToastPada || 0) < 4000) return;   // satu peringatan cukup, jangan menumpuk
+  S.batasToastPada = Date.now();
+  const b = S.batas || {};
+  toast('peringatan', 'Batas pembelian tercapai', b.sisa_hari_ini < b.per_permintaan
+    ? `Sisa kuota hari ini ${b.sisa_hari_ini} porsi (maks ${b.per_hari} porsi per hari).`
+    : `${S.profil?.peran === 'Shelter' ? 'Shelter' : 'Pembeli'} maksimal ${b.per_permintaan} porsi per permintaan, supaya makanan bisa dinikmati lebih banyak orang.`);
+}
+function ubahJumlah(id, delta, diDrawer = false) {
+  const m = makananById(id), k = S.keranjang;
+  if (delta > 0 && ruangKeranjang() <= 0) { peringatanBatas(); return; }
+  const n = Math.max(0, Math.min((k.item[id] || 0) + delta, m?.stok_tersedia ?? 0));
+  if (n === 0) delete k.item[id]; else k.item[id] = n;
+  if (!jumlahKeranjang()) k.id_penyedia = null;
+  render();
+  if (diDrawer) bukaKeranjang();
+}
+function bukaKeranjang() {
+  const k = S.keranjang, ids = Object.keys(k.item).map(Number);
+  const item = ids.map(id => ({ m: makananById(id), n: k.item[id] })).filter(x => x.m);
+  const total = jumlah(item, x => x.n * hargaUntukku(x.m)), normal = jumlah(item, x => x.n * x.m.harga_normal);
+  const p = item[0]?.m;
+  const batas = item.map(x => x.m.batas_ambil).sort((a, b) => new Date(a) - new Date(b))[0];
+  const catatanLama = $('#modal textarea[name=catatan]')?.value || '';
+  bukaModal(`
+    <div class="flex items-center justify-between border-b border-garis px-5 py-4">
+      <div><h2 class="text-lg font-bold">Ringkasan permintaan</h2><p class="text-xs text-samar">${item.length ? `${jumlahKeranjang()} porsi · ${item.length} menu · 1 penyedia` : 'Belum ada makanan'}</p></div>
+      <button class="btn-ikon" onclick="tutupModal()" aria-label="Tutup">${ic('x', 'w-5 h-5')}</button></div>
+    ${item.length ? `
+    <form class="flex min-h-0 flex-1 flex-col" onsubmit="ajukanPermintaan(event)">
+      <div class="flex-1 overflow-y-auto px-5 py-4">
+        <div class="flex items-start gap-3 rounded-2xl border border-garis bg-kertas p-4">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-daun text-white">${ic('store', 'w-5 h-5')}</span>
+          <div class="min-w-0"><p class="flex items-center gap-1 font-bold">${e(p.nama_usaha)}<span class="text-daun">${ic('badge-check', 'w-4 h-4')}</span></p>
+            <p class="mt-0.5 flex gap-1.5 text-sm text-samar">${ic('map-pin', 'w-4 h-4 mt-0.5')}${e(p.alamat)}</p></div></div>
+        <ul class="mt-4 divide-y divide-garis">${item.map(({ m, n }) => `
+          <li class="flex gap-3 py-3.5">
+            ${imgMakanan(m, 'h-14 w-14 shrink-0 rounded-xl object-cover bg-zinc-100', 160)}
+            <div class="min-w-0 flex-1">
+              <div class="flex justify-between gap-3"><p class="font-semibold leading-snug">${e(m.nama_makanan)}</p><p class="font-bold tabular-nums">${rp(n * hargaUntukku(m))}</p></div>
+              <p class="text-xs text-samar">${rp(hargaUntukku(m))} × ${n} ${e(m.satuan_makanan)} <s class="ml-1">${rp(m.harga_normal)}</s></p>
+              <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center rounded-[10px] border border-garistegas">
+                  <button type="button" class="btn-ikon h-8 w-8" onclick="ubahJumlah(${m.id_makanan},-1,true)" aria-label="Kurangi">${ic(n <= 1 ? 'trash-2' : 'minus')}</button>
+                  <span class="w-7 text-center text-sm font-bold tabular-nums">${n}</span>
+                  <button type="button" class="btn-ikon h-8 w-8" onclick="ubahJumlah(${m.id_makanan},1,true)" aria-label="Tambah" ${n >= m.stok_tersedia ? 'disabled' : ''}>${ic('plus')}</button></div>
+                <span class="text-xs text-samar">maks. ${m.stok_tersedia}</span>
+              </div></div></li>`).join('')}</ul>
+        <button type="button" class="btn-hantu mt-1 w-full !text-dauntinta" onclick="tutupModal();S.filter.q=${e(JSON.stringify(p.nama_usaha))};S.filter.kategori='';keHalaman('jelajah')">${ic('plus')}Tambah menu lain dari ${e(p.nama_usaha)}</button>
+        <div class="mt-4 rounded-2xl border border-sorot bg-halus p-4 text-sm">
+          <p class="flex items-center justify-between gap-2 font-semibold">${ic('alarm-clock', 'w-4 h-4 text-dauntinta')}<span class="flex-1">Jemput sebelum ${e(tgl(batas))}</span>${hitungan(batas, true)}</p>
+          <p class="mt-1 text-samar">Batas ambil paling awal di keranjang ini. Setelah disetujui, bayar lalu jadwalkan penjemputan sebelum waktu itu.</p></div>
+        <label class="lbl mt-4">Catatan untuk penyedia <span class="petunjuk">Opsional</span>
+          <textarea class="input" name="catatan" rows="2" maxlength="255" placeholder="Misal: untuk distribusi makan malam">${e(catatanLama)}</textarea></label>
+      </div>
+      <div class="border-t border-garis bg-kartu px-5 py-4">
+        ${batasKeranjang() !== Infinity ? `<div class="mb-3 rounded-xl bg-[#F3F3F3] px-3 py-2.5 text-xs text-zinc-600">
+          <div class="flex items-center justify-between gap-2"><span class="font-semibold text-zinc-900">Batas ${S.profil?.peran === 'Shelter' ? 'shelter' : 'pembeli'}</span><span class="tabular-nums">${jumlahKeranjang()} / ${batasKeranjang()} porsi</span></div>
+          <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-zinc-200"><div class="h-full rounded-full bg-[#F97316]" style="width:${Math.min(100, Math.round(jumlahKeranjang() / Math.max(1, batasKeranjang()) * 100))}%"></div></div>
+          <p class="mt-1.5">Maks ${S.batas.per_permintaan} porsi per permintaan dan ${S.batas.per_hari} porsi per hari, supaya makanan bisa dinikmati lebih banyak orang. Sisa kuota hari ini: ${S.batas.sisa_hari_ini ?? S.batas.per_hari} porsi.</p>
+        </div>` : ''}
+        <div class="grid gap-1 text-sm">
+          <div class="flex justify-between text-samar"><span>Harga normal</span><s class="tabular-nums">${rp(normal)}</s></div>
+          <div class="flex justify-between font-semibold text-ok"><span>Hemat rescue</span><span class="tabular-nums">-${rp(normal - total)}</span></div>
+        </div>
+        <div class="mt-2 flex items-baseline justify-between border-t border-dashed border-garistegas pt-2"><span class="font-bold">Total</span><span class="text-2xl font-semibold tabular-nums text-dauntinta">${rp(total)}</span></div>
+        <p class="mt-1 text-xs text-samar">Pembayaran dilakukan setelah penyedia menyetujui. Jumlah bisa disesuaikan dengan stok saat itu.</p>
+        <button class="btn-utama mt-4 w-full py-3 text-[15px]">${ic('send')}Ajukan Permintaan</button>
+      </div></form>` : `<div class="grid flex-1 place-items-center p-6">${kosong('Keranjang masih kosong', 'Pilih makanan dari etalase untuk mulai.', `<button class="btn-utama" onclick="tutupModal();keHalaman('jelajah')">Jelajah makanan</button>`)}</div>`}
+  `, { samping: true });
+}
+async function ajukanPermintaan(ev) {
+  ev.preventDefault();
+  const k = S.keranjang, catatan = new FormData(ev.target).get('catatan')?.trim() || null;
+  const item = Object.entries(k.item).map(([id, n]) => ({ m: makananById(Number(id)), n })).filter(x => x.m && x.n > 0);
+  const hasil = await aksi(async () => {
+    const pemesan = S.profil.peran === 'Pembeli' ? { id_pembeli: S.profil.id_pembeli } : { id_shelter: S.profil.id_shelter };
+    const p = await q(S.sb.from('permintaan').insert({ ...pemesan, id_penyedia: k.id_penyedia, catatan_permintaan: catatan }).select().single());
+    const { error } = await S.sb.from('detail_permintaan').insert(item.map(({ m, n }) => ({
+      id_permintaan: p.id_permintaan, id_penyedia: k.id_penyedia, id_makanan: m.id_makanan, jumlah_diminta: n, harga_satuan: hargaUntukku(m)
+    })));
+    if (error) {
+      await S.sb.rpc('fn_batalkan_permintaan', { p_id_permintaan: p.id_permintaan });
+      if (/row-level security/i.test(error.message)) throw new Error('Harga makanan berubah sejak halaman dimuat. Data sudah diperbarui, silakan periksa keranjang lalu ajukan lagi.');
+      throw error;
+    }
+    return p;
+  }, 'Permintaan terkirim', ev.submitter, 'Penyedia akan meninjau jumlahnya. Pantau di halaman Permintaan saya.');
+  if (hasil) { S.keranjang = { id_penyedia: null, item: {} }; keHalaman('permintaan'); }
+}
+
+function vPermintaan() {
+  const semua = S.data.minta || [];
+  const saring = {
+    semua: () => true,
+    tindakan: perluTindakanShelter,
+    berjalan: p => [1, 2, 3, 4].includes(tahap(p).n),
+    selesai: p => tahap(p).n >= 5,
+    berhenti: p => tahap(p).n === 0
+  };
+  const label = { semua: 'Semua', tindakan: 'Perlu tindakan', berjalan: 'Berjalan', selesai: 'Selesai', berhenti: 'Ditolak, batal & kedaluwarsa' };
+  const list = semua.filter(saring[S.saringMinta]);
+  if (!semua.length) return kosong('Belum ada permintaan', 'Pilih makanan surplus dari etalase, lalu ajukan permintaan pertamamu.', `<button class="btn-utama" onclick="keHalaman('jelajah')">${ic('search')}Jelajah makanan</button>`);
+  return `
+    <div class="flex gap-2 overflow-x-auto pb-1" role="tablist">${Object.keys(label).map(k => {
+      const n = semua.filter(saring[k]).length;
+      return `<button role="tab" aria-selected="${S.saringMinta === k}" onclick="S.saringMinta='${k}';render()" class="chip py-1.5 px-3.5 text-sm ${S.saringMinta === k ? 'bg-daunmuda text-dauntinta ring-1 ring-daun/30' : 'bg-kartu border border-garis text-samar hover:text-tinta'}">${label[k]} <span class="tabular-nums opacity-70">${n}</span></button>`;
+    }).join('')}</div>
+    <div class="mt-4 grid gap-5">${list.length ? list.map(kartuPermintaanShelter).join('') : kosong('Tidak ada permintaan di sini', 'Coba pilih filter lain.')}</div>`;
+}
+function kartuPermintaanShelter(p) {
+  const t = tahap(p).n, ul = ulasanDari(p.id_permintaan), sisaP = sisaPorsi(p);
+  const aksiHtml = {
+    1: `<button class="btn-garis" onclick="batalkan(${p.id_permintaan})">${ic('x')}Batalkan permintaan</button>`,
+    2: p.diajukan_pada
+      ? `<span class="chip-tunggu py-1.5 px-3 text-sm">${ic('hourglass', 'w-3.5 h-3.5')}Bukti terkirim, menunggu verifikasi</span>`
+      : `<button class="btn-utama" onclick="bukaBayar(${p.id_permintaan})">${ic('wallet')}Bayar ${rp(p.total_bayar)}</button>`,
+    3: `<button class="btn-utama" onclick="bukaJadwal(${p.id_permintaan})">${ic('calendar-clock')}Jadwalkan pengambilan</button>`,
+    4: `<button class="btn-garis" onclick="bukaJadwal(${p.id_permintaan})">${ic('pencil')}Ubah jadwal</button>`,
+    5: `${sisaP > 0 ? `<button class="btn-garis" onclick="bukaDistribusi(${p.id_permintaan})">${ic('hand-heart')}Catat distribusi</button>` : ''}
+        <button class="btn-utama" onclick="bukaUlasan(${p.id_permintaan})">${ic('star')}Beri ulasan</button>`,
+    6: sisaP > 0 ? `<button class="btn-garis" onclick="bukaDistribusi(${p.id_permintaan})">${ic('hand-heart')}Catat distribusi</button>` : ''
+  }[t] || '';
+  return `<article class="kartu p-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div><p class="text-xs text-samar">#${p.id_permintaan}, diajukan ${tgl(p.tgl_permintaan)}</p>
+        <h3 class="mt-0.5 text-lg font-bold tracking-tight">${e(p.nama_usaha)}</h3></div>
+      <p class="text-lg font-semibold tabular-nums">${rp(totalTampil(p))}</p>
+    </div>
+    <div class="mt-4">${stepper(p)}</div>
+    <ul class="mt-4 divide-y divide-garis text-sm">${barisItem(p)}</ul>
+    ${t === 4 ? `<div class="mt-3 rounded-xl bg-daunmuda p-3 text-sm grid gap-1 sm:grid-cols-2">
+        <p class="flex gap-2">${ic('calendar-clock', 'w-4 h-4 mt-0.5 text-dauntinta')}<span>Jemput <b>${tgl(p.waktu_dijadwalkan)}</b> oleh ${e(p.nama_pengambil)}</span></p>
+        <p class="flex gap-2">${ic('map-pin', 'w-4 h-4 mt-0.5 text-dauntinta')}<span>${e(p.alamat_jemput)}, ${e(p.telp_penyedia)}</span></p></div>` : ''}
+    ${t >= 5 ? `<p class="mt-3 text-sm text-samar">Diambil ${tgl(p.waktu_selesai)}.${p.id_pembeli ? '' : sisaP > 0 ? ` ${sisaP} porsi belum dicatat distribusinya.` : ' Semua porsi sudah dicatat distribusinya.'}</p>` : ''}
+    ${ul ? `<div class="mt-3 flex flex-wrap items-center gap-2 text-sm">${bintang(ul.rating)}<span class="text-samar">${e(ul.komentar || '')}</span></div>` : ''}
+    ${p.catatan_permintaan ? `<p class="mt-3 text-sm text-samar">Catatan: ${e(p.catatan_permintaan)}</p>` : ''}
+    ${aksiHtml.trim() ? `<div class="mt-4 flex flex-wrap gap-2 border-t border-garis pt-4">${aksiHtml}</div>` : ''}
+  </article>`;
+}
+
+function batalkan(id) {
+  konfirmasi({ judul: 'Batalkan permintaan?', teks: 'Penyedia tidak akan melihat permintaan ini lagi. Kamu bisa mengajukan permintaan baru kapan saja.',
+    tombol: 'Batalkan permintaan', bahaya: true,
+    aksi: btn => aksi(() => q(S.sb.rpc('fn_batalkan_permintaan', { p_id_permintaan: id })), 'Permintaan dibatalkan', btn) });
+}
+
+function polaQR(teks) {
+  let h = 2166136261; for (const c of teks) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const acak = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) / 4294967296; };
+  const n = 25, finder = (x, y) => [[0, 0], [n - 7, 0], [0, n - 7]].some(([a, b]) => x >= a && x < a + 7 && y >= b && y < b + 7);
+  const kotak = (x, y) => [[0, 0], [n - 7, 0], [0, n - 7]].map(([a, b]) => {
+    const dx = x - a, dy = y - b; if (dx < 0 || dy < 0 || dx > 6 || dy > 6) return null;
+    return (dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4));
+  }).find(v => v !== null);
+  let r = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const isi = finder(x, y) ? kotak(x, y) : acak() > 0.52;
+    if (isi) r += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+  }
+  return `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" class="h-44 w-44 rounded-lg bg-white" fill="#111" shape-rendering="crispEdges" role="img" aria-label="Kode QR simulasi">${r}</svg>`;
+}
+function bukaBayar(id, metode = 'QRIS') {
+  const p = S.data.minta.find(x => x.id_permintaan === id);
+  const ref = `${metode === 'QRIS' ? 'QRIS' : 'TRF'}-${id}-${new Date().toISOString().slice(2, 16).replace(/\D/g, '')}`;
+  const tab = (m, ikon) => `<button type="button" onclick="bukaBayar(${id},'${m}')" class="flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${metode === m ? 'bg-kartu shadow-sm' : 'text-samar'}">${ic(ikon, 'w-4 h-4 inline mr-1')}${m}</button>`;
+  bukaModal(`${kepala('Bayar permintaan #' + id, e(p.nama_usaha))}
+    <form class="px-5 sm:px-6 pb-6" onsubmit="kirimBayar(event,${id},'${metode}')">
+      <div class="rounded-xl bg-halus p-4 flex items-center justify-between"><span class="text-sm text-samar">Total tagihan</span><span class="text-2xl font-semibold tabular-nums">${rp(p.total_bayar)}</span></div>
+      <div class="mt-4 flex gap-1 rounded-xl bg-halus border border-garis p-1">${tab('QRIS', 'qr-code')}${tab('Transfer Bank', 'landmark')}</div>
+      ${metode === 'QRIS'
+        ? `<div class="mt-4 flex flex-col items-center rounded-xl border border-garis p-4">${polaQR(ref)}
+             <p class="mt-3 text-sm font-semibold">${e(p.nama_usaha)}</p><p class="text-xs text-samar">Pindai dengan aplikasi bank atau e-wallet</p></div>`
+        : `<div class="mt-4 rounded-xl border border-garis p-4 text-sm grid gap-2">
+             <div class="flex justify-between"><span class="text-samar">Bank</span><span class="font-semibold">BCA</span></div>
+             <div class="flex justify-between"><span class="text-samar">Nomor rekening</span><span class="font-semibold tabular-nums">0000 ${String(p.id_penyedia).padStart(3, '0')} ${String(id).padStart(4, '0')}</span></div>
+             <div class="flex justify-between"><span class="text-samar">Atas nama</span><span class="font-semibold">${e(p.nama_usaha)}</span></div></div>`}
+      <p class="mt-3 rounded-lg bg-kunyitmuda px-3 py-2 text-xs">${ic('info', 'w-3.5 h-3.5 inline mr-1')}Simulasi untuk prototipe: tidak ada uang yang dipindahkan. Penyedia akan memverifikasi referensi ini.</p>
+      <label class="lbl mt-4">Nomor referensi transaksi<input class="input" name="ref" required maxlength="100" value="${metode === 'QRIS' ? e(ref) : ''}" placeholder="Kode dari bukti transfer"></label>
+      <button class="btn-utama mt-5 w-full py-3">${ic('check')}Saya sudah membayar</button>
+    </form>`);
+}
+function kirimBayar(ev, id, metode) {
+  ev.preventDefault();
+  const ref = new FormData(ev.target).get('ref');
+  aksi(() => q(S.sb.rpc('fn_ajukan_pembayaran', { p_id_permintaan: id, p_metode: metode, p_referensi: ref })),
+    'Bukti pembayaran terkirim', ev.submitter, 'Penyedia akan memverifikasinya.');
+}
+
+function bukaJadwal(id) {
+  const p = S.data.minta.find(x => x.id_permintaan === id);
+  const maks = detailDari(id).filter(d => d.jumlah_disetujui > 0).map(d => makananById(d.id_makanan)?.batas_ambil).filter(Boolean).sort()[0] || (p.jadwal_dikonfirmasi ? null : p.waktu_dijadwalkan);
+  if (maks && new Date(maks) <= Date.now()) return toast('peringatan', 'Batas ambil sudah lewat', 'Hubungi penyedia untuk memastikan makanannya masih bisa diambil.');
+  const awal = p.jadwal_dikonfirmasi ? p.waktu_dijadwalkan : new Date(Math.min(new Date(maks || Date.now() + 864e5), Math.max(Date.now() + 36e5, new Date(p.waktu_dijadwalkan)))).toISOString();
+  bukaModal(`${kepala('Jadwalkan pengambilan', e(p.nama_usaha))}
+    <form class="px-5 sm:px-6 pb-6 grid gap-4" onsubmit="kirimJadwal(event,${id})">
+      <div class="rounded-xl bg-daunmuda p-3 text-sm flex gap-2">${ic('map-pin', 'w-4 h-4 mt-0.5 text-dauntinta')}<span>${e(p.alamat_jemput)}<span class="block text-samar">${e(p.telp_penyedia)}</span></span></div>
+      <label class="lbl">Waktu jemput<input class="input" type="datetime-local" name="waktu" required min="${keLokal(Date.now())}" ${maks ? `max="${keLokal(maks)}"` : ''} value="${keLokal(awal)}">
+        ${maks ? `<span class="petunjuk">Paling lambat ${tgl(maks)}, sesuai batas ambil dari penyedia.</span>` : ''}</label>
+      <label class="lbl">Nama pengambil<input class="input" name="nama" required maxlength="255" value="${e(p.jadwal_dikonfirmasi ? p.nama_pengambil : (S.org?.penanggung_jawab || S.org?.nama_pembeli || p.nama_pengambil))}"></label>
+      <button class="btn-utama w-full py-3">${ic('calendar-check')}Simpan jadwal</button>
+    </form>`);
+}
+function kirimJadwal(ev, id) {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  aksi(() => q(S.sb.rpc('fn_jadwalkan_pengambilan', { p_id_permintaan: id, p_waktu: dariLokal(f.waktu), p_nama: f.nama })),
+    'Jadwal tersimpan', ev.submitter, 'Penyedia akan menyiapkan makanan pada waktu tersebut.');
+}
+
+function bukaDistribusi(id) {
+  const p = S.data.minta.find(x => x.id_permintaan === id), sisaP = sisaPorsi(p);
+  bukaModal(`${kepala('Catat distribusi', `Permintaan #${id} dari ${e(p.nama_usaha)}`)}
+    <form class="px-5 sm:px-6 pb-6 grid gap-4" onsubmit="kirimDistribusi(event,${p.id_pengambilan})">
+      <div class="rounded-xl bg-daunmuda p-3 text-sm">${sisaP} dari ${p.total_porsi} porsi belum dicatat.</div>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <label class="lbl">Porsi dibagikan<input class="input" type="number" name="porsi" required min="1" max="${sisaP}" value="${sisaP}"></label>
+        <label class="lbl">Jumlah penerima<input class="input" type="number" name="penerima" required min="1" value="${sisaP}"><span class="petunjuk">Orang yang menerima makanan</span></label>
+      </div>
+      <label class="lbl">Waktu distribusi<input class="input" type="datetime-local" name="waktu" required max="${keLokal(Date.now())}" value="${keLokal(Date.now())}"></label>
+      <label class="lbl">Lokasi <span class="petunjuk">Opsional</span><input class="input" name="lokasi" maxlength="255" placeholder="Jl. Veteran, Malang"></label>
+      <label class="lbl">Keterangan <span class="petunjuk">Opsional</span><textarea class="input" name="ket" rows="2" maxlength="255" placeholder="Siapa penerimanya, kondisi makanan, dsb."></textarea></label>
+      <button class="btn-utama w-full py-3">${ic('hand-heart')}Simpan distribusi</button>
+    </form>`);
+}
+function kirimDistribusi(ev, idPengambilan) {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  aksi(() => q(S.sb.from('riwayat_distribusi').insert({
+    id_pengambilan: idPengambilan, jumlah_porsi: +f.porsi, jumlah_penerima: +f.penerima,
+    tgl_distribusi: dariLokal(f.waktu), lokasi_distribusi: f.lokasi?.trim() || null, keterangan: f.ket?.trim() || null
+  })), 'Distribusi tercatat', ev.submitter, `${f.penerima} penerima manfaat ditambahkan ke laporan dampak.`);
+}
+
+function bukaUlasan(id) {
+  const p = S.data.minta.find(x => x.id_permintaan === id);
+  bukaModal(`${kepala('Beri ulasan', e(p.nama_usaha))}
+    <form class="px-5 sm:px-6 pb-6" onsubmit="kirimUlasan(event,${id})">
+      <fieldset><legend class="text-sm font-medium">Seberapa puas dengan makanan dan layanannya?</legend>
+        <div class="mt-3 flex gap-2" id="bintang-pilih">${[1, 2, 3, 4, 5].map(n => `
+          <label class="cursor-pointer"><input type="radio" name="rating" value="${n}" class="peer sr-only" ${n === 5 ? 'checked' : ''} onchange="tandaiBintang(${n})" required>
+            <span class="grid h-12 w-12 place-items-center rounded-xl border border-garis text-kunyit peer-focus-visible:ring-2 peer-focus-visible:ring-daun/50" data-bintang="${n}">
+              <svg viewBox="0 0 24 24" class="h-6 w-6" fill="currentColor" stroke="currentColor" stroke-width="1.6"><path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z"/></svg></span>
+            <span class="sr-only">${n} bintang</span></label>`).join('')}</div></fieldset>
+      <label class="lbl mt-4">Komentar <span class="petunjuk">Opsional</span><textarea class="input" name="komentar" rows="3" maxlength="500" placeholder="Kondisi makanan, ketepatan waktu, keramahan"></textarea></label>
+      <button class="btn-utama mt-5 w-full py-3">${ic('send')}Kirim ulasan</button>
+    </form>`);
+}
+function tandaiBintang(n) {
+  document.querySelectorAll('[data-bintang]').forEach(el => el.querySelector('svg').setAttribute('fill', +el.dataset.bintang <= n ? 'currentColor' : 'none'));
+}
+function kirimUlasan(ev, id) {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  aksi(() => q(S.sb.from('ulasan').insert({ id_permintaan: id, rating: +f.rating, komentar: f.komentar?.trim() || null })),
+    'Terima kasih atas ulasannya', ev.submitter);
+}
+
+function vDistribusi() {
+  const minta = S.data.minta || [], bagi = S.data.bagi || [];
+  const selesai = minta.filter(p => tahap(p).n >= 5);
+  const perlu = selesai.filter(p => sisaPorsi(p) > 0);
+  const kartuAngka = (ikon, nilai, label) => `<div class="kartu p-6"><span class="text-dauntinta">${ic(ikon, 'w-5 h-5')}</span>
+    <p class="mt-3 text-3xl font-semibold tracking-tight tabular-nums">${angka(nilai)}</p><p class="text-sm text-samar">${label}</p></div>`;
+  const petaMinta = new Map(minta.map(p => [p.id_pengambilan, p]));
+  return `
+    <div class="grid gap-5 sm:grid-cols-3">
+      ${kartuAngka('package-check', jumlah(selesai, p => p.total_porsi), 'porsi berhasil diambil')}
+      ${kartuAngka('hand-heart', jumlah(bagi, b => b.jumlah_porsi), 'porsi sudah dibagikan')}
+      ${kartuAngka('users', jumlah(bagi, b => b.jumlah_penerima), 'penerima manfaat')}
+    </div>
+    <h2 class="mt-8 text-lg font-bold">Perlu dicatat</h2>
+    <div class="mt-3 grid gap-3">${perlu.length ? perlu.map(p => `
+      <div class="kartu p-4 flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1"><p class="font-semibold">#${p.id_permintaan} dari ${e(p.nama_usaha)}</p>
+          <p class="text-sm text-samar">Diambil ${tgl(p.waktu_selesai)}. ${sisaPorsi(p)} dari ${p.total_porsi} porsi belum dicatat.</p></div>
+        <button class="btn-utama" onclick="bukaDistribusi(${p.id_permintaan})">${ic('hand-heart')}Catat distribusi</button></div>`).join('')
+      : `<p class="kartu p-4 text-sm text-samar">Semua porsi yang sudah diambil telah dicatat distribusinya.</p>`}</div>
+    <h2 class="mt-8 text-lg font-bold">Riwayat distribusi</h2>
+    <div class="mt-3">${bagi.length ? `<div class="kartu overflow-x-auto"><table class="tabel w-full text-sm">
+      <thead><tr><th>Waktu</th><th>Asal makanan</th><th class="text-right">Porsi</th><th class="text-right">Penerima</th><th>Lokasi & keterangan</th></tr></thead>
+      <tbody>${bagi.map(b => { const p = petaMinta.get(b.id_pengambilan); return `<tr>
+        <td class="whitespace-nowrap">${tgl(b.tgl_distribusi)}</td><td>${e(p?.nama_usaha || '–')}</td>
+        <td class="text-right tabular-nums">${b.jumlah_porsi}</td><td class="text-right tabular-nums">${b.jumlah_penerima}</td>
+        <td class="text-samar">${e([b.lokasi_distribusi, b.keterangan].filter(Boolean).join('. ') || '–')}</td></tr>`; }).join('')}</tbody></table></div>`
+      : kosong('Belum ada distribusi', 'Setelah makanan diambil, catat ke mana makanan itu dibagikan dan berapa orang yang menerimanya.')}</div>`;
+}
+
+/* =====================================================================
+   11. PENYEDIA
+   ===================================================================== */
+const milikku = () => (S.data.makanan || []).filter(m => m.id_penyedia === S.profil.id_penyedia);
+function ratingPenyedia() {
+  const ids = new Set((S.data.minta || []).map(p => p.id_permintaan));
+  const u = (S.data.ulasan || []).filter(x => ids.has(x.id_permintaan));
+  return { rata: u.length ? jumlah(u, x => x.rating) / u.length : 0, n: u.length };
+}
+
+function vRingkasan() {
+  const mk = milikku(), aktif = mk.filter(m => m.status_makanan === 'Tersedia'), minta = S.data.minta || [];
+  const menunggu = minta.filter(p => tahap(p).n === 1);
+  const verif = minta.filter(p => tahap(p).n === 2 && p.diajukan_pada);
+  const ambil = minta.filter(p => [3, 4].includes(tahap(p).n));
+  const pendapatan = jumlah(minta.filter(p => p.status_pembayaran === 'Lunas'), p => p.total_bayar);
+  const r = ratingPenyedia();
+  const kpi = [
+    ['package', 'Stok aktif', `${angka(jumlah(aktif, m => m.stok_tersedia))}`, `${aktif.length} makanan di etalase`],
+    ['inbox', 'Perlu persetujuan', angka(menunggu.length), menunggu.length ? 'Tinjau sebelum batas ambil' : 'Antrean bersih'],
+    ['wallet', 'Pendapatan sosial', rp(pendapatan), 'dari pembayaran lunas'],
+    ['star', 'Rating ulasan', r.n ? r.rata.toFixed(1).replace('.', ',') : '–', r.n ? `dari ${r.n} ulasan` : 'Belum ada ulasan']
+  ];
+  const tugas = [
+    ...menunggu.map(p => ({ ikon: 'inbox', teks: `<b>${e(p.nama_shelter)}</b> meminta ${p.total_porsi_diminta} porsi`, sub: tgl(p.tgl_permintaan), tombol: tombolAntrean(p, true) })),
+    ...verif.map(p => ({ ikon: 'wallet', teks: `<b>${e(p.nama_shelter)}</b> mengirim bukti bayar ${rp(p.total_bayar)}`, sub: `Ref. ${e(p.referensi_bayar)}`, tombol: `<button class="btn-utama py-2" onclick="konfirmasiBayar(${p.id_permintaan})">Verifikasi</button>` })),
+    ...ambil.map(p => ({ ikon: 'truck', teks: `<b>${e(p.nama_shelter)}</b> akan menjemput ${p.total_porsi} porsi`, sub: p.jadwal_dikonfirmasi ? `Dijadwalkan ${tgl(p.waktu_dijadwalkan)} oleh ${e(p.nama_pengambil)}` : 'Pemesan belum menentukan jam jemput', tombol: `<button class="btn-garis py-2" onclick="selesaikanAmbil(${p.id_permintaan})">Sudah diambil</button>` }))
+  ];
+  const mendesak = aktif.slice(0, 4);
+  return `
+    <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">${kpi.map(([i, l, v, s]) => `
+      <div class="kartu p-5"><div class="flex items-center gap-3"><span class="grid h-10 w-10 place-items-center rounded-xl bg-halus text-dauntinta">${ic(i, 'w-5 h-5')}</span>
+        <span class="text-sm font-semibold text-samar">${l}</span></div>
+        <p class="mt-4 text-[28px] font-semibold leading-none tracking-tight tabular-nums">${v}</p><p class="mt-2 text-sm text-samar">${s}</p></div>`).join('')}</div>
+    <section class="mt-6 flex flex-col gap-4 overflow-hidden kartu p-5 sm:flex-row sm:items-center sm:p-6">
+      <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-daun text-white">${ic('package-plus', 'w-6 h-6')}</span>
+      <div class="min-w-0 flex-1"><h2 class="text-lg font-bold tracking-tight">Tambah Makanan Surplus</h2>
+        <p class="text-sm text-samar">Pasang surplus hari ini dalam satu menit. Pilih batas ambil cepat:</p>
+        <div class="mt-3 flex flex-wrap gap-1.5">${PRESET_BATAS.map(([l, j]) => `<button class="preset" onclick="bukaFormMakanan(0,${j})">${l}</button>`).join('')}</div></div>
+      <button class="btn-utama shrink-0 px-5 py-3" onclick="bukaFormMakanan()">${ic('plus')}Tambah Makanan</button>
+    </section>
+    <div class="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <section class="kartu"><div class="flex items-center justify-between border-b border-garis px-5 py-4"><h2 class="font-bold">Perlu tindakan</h2><span class="chip-netral">${tugas.length}</span></div>
+        ${tugas.length ? `<ul class="divide-y divide-garis">${tugas.map(t => `<li class="flex flex-wrap items-center gap-3 px-5 py-3.5">
+          <span class="grid h-9 w-9 place-items-center rounded-lg bg-daunmuda text-dauntinta">${ic(t.ikon)}</span>
+          <div class="min-w-0 flex-1 text-sm"><p>${t.teks}</p><p class="text-samar">${t.sub}</p></div>${t.tombol}</li>`).join('')}</ul>`
+        : `<div class="p-5">${kosong('Semua beres', 'Tidak ada permintaan, pembayaran, atau pengambilan yang menunggu.')}</div>`}</section>
+      <section class="kartu"><div class="flex items-center justify-between border-b border-garis px-5 py-4"><h2 class="font-bold">Segera lewat batas</h2>
+        <button class="btn-hantu py-1.5 px-2.5" onclick="bukaFormMakanan()">${ic('plus')}Tambah</button></div>
+        ${mendesak.length ? `<ul class="divide-y divide-garis">${mendesak.map(m => `<li class="px-5 py-3.5"><div class="flex items-center justify-between gap-3">
+          <p class="font-semibold">${e(m.nama_makanan)}</p>${hitungan(m.batas_ambil, true)}</div><div class="mt-2">${batangStok(m)}</div></li>`).join('')}</ul>`
+        : `<div class="p-5">${kosong('Etalase kosong', 'Pasang makanan surplus hari ini supaya shelter bisa memintanya.', `<button class="btn-utama" onclick="bukaFormMakanan()">${ic('plus')}Pasang makanan</button>`)}</div>`}</section>
+    </div>`;
+}
+
+function vMakanan() {
+  const mk = milikku();
+  const aktif = mk.filter(m => m.status_makanan === 'Tersedia'), lain = mk.filter(m => m.status_makanan !== 'Tersedia');
+  const kartu = m => {
+    const pct = diskon(m.harga_normal, m.harga_diskon);
+    return `<article class="kartu kartu-produk p-5 flex flex-col">
+      <div class="flex items-start gap-3">
+        ${imgMakanan(m, 'h-14 w-14 shrink-0 rounded-xl object-cover bg-zinc-100', 160)}
+        <div class="min-w-0 flex-1"><h3 class="text-base font-bold tracking-tight leading-snug">${e(m.nama_makanan)}</h3>
+          <div class="mt-1.5 flex flex-wrap items-center gap-1.5">${pct > 0 ? `<span class="chip bg-daun text-white">-${pct}%</span>` : ''}${chipStatus(m.status_makanan)}</div></div></div>
+      <p class="mt-2 flex items-baseline gap-2"><span class="text-xl font-semibold tabular-nums">${rp(m.harga_diskon)}</span><s class="text-sm text-samar tabular-nums">${rp(m.harga_normal)}</s><span class="text-sm text-samar">/ ${e(m.satuan_makanan)}</span></p>
+      ${m.harga_shelter != null ? `<p class="text-xs text-samar">Harga food shelter: <b class="tabular-nums text-tinta">${rp(m.harga_shelter)}</b></p>` : ''}
+      <div class="mt-3">${batangStok(m)}</div>
+      <div class="mt-3 grid gap-2 text-xs text-samar">
+        <p class="flex flex-wrap items-center gap-1.5">Batas ambil ${hitungan(m.batas_ambil, true)}</p>
+        <p class="flex flex-wrap items-center gap-1.5">Kedaluwarsa ${hitungan(m.waktu_kadaluarsa, true, 'Layak', 'calendar-x')}</p></div>
+      <div class="mt-auto flex flex-wrap gap-2 pt-4">
+        <button class="btn-garis flex-1" onclick="bukaFormMakanan(${m.id_makanan})">${ic('pencil')}Ubah</button>
+        ${m.stok_tersedia > 0 ? `<button class="btn-garis" onclick="tarikMakanan(${m.id_makanan})" title="Set stok ke 0">${ic('eye-off')}Tarik</button>` : ''}
+        <button class="btn-ikon border border-garis text-cabaiteks" onclick="hapusMakanan(${m.id_makanan})" aria-label="Hapus ${e(m.nama_makanan)}">${ic('trash-2')}</button>
+      </div></article>`;
+  };
+  return `<div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sorot bg-halus px-4 py-3">
+      <p class="text-sm"><b>${aktif.length}</b> makanan di etalase · <b>${angka(jumlah(aktif, m => m.stok_tersedia))}</b> porsi siap diselamatkan</p>
+      <button class="btn-utama" onclick="bukaFormMakanan()">${ic('plus')}Tambah Makanan Surplus</button></div>
+    <h2 class="mt-4 text-lg font-bold">Di etalase <span class="text-samar font-medium">(${aktif.length})</span></h2>
+    <div class="mt-3">${aktif.length ? `<div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">${aktif.map(kartu).join('')}</div>`
+      : kosong('Belum ada makanan di etalase', 'Pasang makanan surplus yang masih layak. Shelter akan langsung melihatnya.', `<button class="btn-utama" onclick="bukaFormMakanan()">${ic('plus')}Pasang makanan</button>`)}</div>
+    ${lain.length ? `<h2 class="mt-8 text-lg font-bold">Habis atau lewat batas <span class="text-samar font-medium">(${lain.length})</span></h2>
+      <div class="mt-3 grid gap-5 sm:grid-cols-2 xl:grid-cols-3 opacity-90">${lain.map(kartu).join('')}</div>` : ''}`;
+}
+
+// Rentang waktu rescue: batas ambil 30 menit s.d. 24 jam, kedaluwarsa maksimal 48 jam dari sekarang (tidak sebelum batas ambil).
+const WAKTU = { batasMin: 30 * 6e4, batasMaks: 24 * 36e5, kadMaks: 48 * 36e5 };
+const PRESET_BATAS = [['+2 Jam', 2], ['+4 Jam', 4], ['+6 Jam', 6], ['Besok 24 Jam', 24]];
+const PRESET_KAD = [['+4 Jam', 4], ['+8 Jam', 8], ['Besok 24 Jam', 24], ['2 Hari', 48]];
+
+function bukaFormMakanan(id, jamBatas) {
+  // Penyedia baru harus diverifikasi admin dulu (aturan yang sama ditegakkan database).
+  if (!id && S.profil?.peran === 'Penyedia' && (S.org?.aktif === false || S.org?.status_verifikasi !== 'Terverifikasi'))
+    return toast('peringatan', S.org?.aktif === false ? 'Akun dinonaktifkan admin' : 'Menunggu verifikasi admin',
+      'Makanan surplus bisa dipasang setelah usahamu diverifikasi dan aktif.');
+  const m = id ? makananById(id) : null, now = Date.now();
+  const batasAwal = m?.batas_ambil || now + (jamBatas || 4) * 36e5;
+  const kadAwal = m?.waktu_kadaluarsa || Math.min(new Date(batasAwal).getTime() + 4 * 36e5, now + WAKTU.kadMaks);
+  // Saat mengubah makanan lama yang di luar rentang, batas min/max tidak dipasang supaya stok/harga tetap bisa disimpan.
+  const dalam = (v, lo, hi) => { const t = new Date(v).getTime(); return t >= lo && t <= hi; };
+  const pasangBatas = !m || dalam(batasAwal, now + WAKTU.batasMin, now + WAKTU.batasMaks);
+  const pasangKad = !m || dalam(kadAwal, new Date(batasAwal).getTime(), now + WAKTU.kadMaks);
+  const tombol = (nama, daftar) => `<div class="flex flex-wrap gap-1.5" role="group" aria-label="Pilihan cepat">${daftar.map(([l, j]) =>
+    `<button type="button" class="preset" aria-pressed="${!m && nama === 'batas' && j === (jamBatas || 0)}" data-grup="${nama}" onclick="aturWaktu('${nama}',${j},this)">${l}</button>`).join('')}</div>`;
+  bukaModal(`<div class="border-b border-garis">${kepala(m ? 'Ubah makanan' : 'Tambah Makanan Surplus', m ? e(m.nama_makanan) : 'Pastikan makanan masih layak dikonsumsi.')}</div>
+    <form id="form-makanan" class="grid flex-1 content-start gap-4 overflow-y-auto px-5 pt-5 sm:px-6" onsubmit="simpanMakanan(event,${id || 0})" oninput="pratinjauDiskon(this);validasiWaktu(this)"
+          data-batas-awal="${keLokal(batasAwal)}" data-kad-awal="${keLokal(kadAwal)}" data-ubah="${m ? 1 : 0}"
+          data-pasang-batas="${pasangBatas ? 1 : 0}" data-pasang-kad="${pasangKad ? 1 : 0}">
+      <div class="grid gap-4 sm:grid-cols-[1fr_9rem]">
+        <label class="lbl">Nama makanan<input class="input" name="nama" required maxlength="255" value="${e(m?.nama_makanan)}" placeholder="Nasi ayam bakar"></label>
+        <label class="lbl">Satuan<input class="input" name="satuan" required maxlength="50" value="${e(m?.satuan_makanan || 'porsi')}" list="satuan-list"></label>
+      </div>
+      <datalist id="satuan-list">${['porsi', 'slice', 'box', 'pcs', 'bungkus', 'kg'].map(s => `<option value="${s}">`).join('')}</datalist>
+      <label class="lbl">Foto makanan <span class="petunjuk">Opsional · tautan https ke foto asli makananmu</span>
+        <input class="input" name="foto" type="url" maxlength="500" pattern="https://.*" title="Tautan harus diawali https://" value="${e(m?.foto_url || '')}" placeholder="https://…"></label>
+      <label class="lbl">${m ? 'Stok tersedia sekarang' : 'Jumlah stok'}<input class="input" name="stok" type="number" required min="${m ? 0 : 1}" value="${m ? m.stok_tersedia : ''}">
+        ${m ? `<span class="petunjuk">Awalnya ${m.stok_awal}. Menambah stok juga menambah stok awal.</span>` : ''}</label>
+      <div class="grid gap-4 sm:grid-cols-2 items-start">
+        <label class="lbl">Harga normal (Rp)<input class="input" name="normal" type="number" required min="0" step="500" value="${m?.harga_normal ?? ''}"></label>
+        <label class="lbl">Harga rescue (Rp)<input class="input" name="diskon" type="number" required min="0" step="500" value="${m?.harga_diskon ?? ''}">
+          <span class="petunjuk" id="pratinjau-diskon">${m ? `Diskon ${diskon(m.harga_normal, m.harga_diskon)}% untuk pembeli` : 'Harga untuk pembeli umum'}</span></label>
+      </div>
+      <label class="lbl">Harga food shelter (Rp)<input class="input" name="shelter" type="number" required min="0" step="500" value="${m?.harga_shelter ?? ''}"
+          data-sentuh="${m ? 1 : 0}" oninput="this.dataset.sentuh='1'">
+        <span class="petunjuk" id="pratinjau-shelter">Harga khusus shelter terverifikasi, tidak boleh lebih mahal dari harga rescue. Terisi otomatis 50% dari harga rescue.</span></label>
+      <fieldset class="grid gap-2 rounded-xl border border-garis bg-kertas p-4">
+        <legend class="px-1 text-sm font-semibold">Batas ambil <span class="font-normal text-samar">(30 menit s.d. 24 jam dari sekarang)</span></legend>
+        ${tombol('batas', PRESET_BATAS)}
+        <input class="input" name="batas" type="datetime-local" required aria-label="Batas ambil" value="${keLokal(batasAwal)}"
+          ${pasangBatas ? `min="${keLokal(now + WAKTU.batasMin)}" max="${keLokal(now + WAKTU.batasMaks)}"` : ''}>
+      </fieldset>
+      <fieldset class="grid gap-2 rounded-xl border border-garis bg-kertas p-4">
+        <legend class="px-1 text-sm font-semibold">Waktu kedaluwarsa <span class="font-normal text-samar">(setelah batas ambil, maksimal 2 hari)</span></legend>
+        ${tombol('kadaluarsa', PRESET_KAD)}
+        <input class="input" name="kadaluarsa" type="datetime-local" required aria-label="Waktu kedaluwarsa" value="${keLokal(kadAwal)}"
+          ${pasangKad ? `min="${keLokal(batasAwal)}" max="${keLokal(now + WAKTU.kadMaks)}"` : ''}>
+      </fieldset>
+      <p id="ringkas-waktu" class="rounded-xl bg-halus px-4 py-3 text-sm" aria-live="polite"></p>
+      <div class="sticky bottom-0 -mx-5 border-t border-garis bg-kartu px-5 py-4 sm:-mx-6 sm:px-6">
+        <button class="btn-utama w-full py-3">${ic('check')}${m ? 'Simpan perubahan' : 'Pasang di etalase'}</button></div>
+    </form>`, { samping: true });
+  validasiWaktu($('#form-makanan'));
+}
+function aturWaktu(nama, jam, tombol) {
+  const f = $('#form-makanan'); if (!f) return;
+  f[nama].value = keLokal(Date.now() + jam * 36e5);
+  f.querySelectorAll(`[data-grup="${nama}"]`).forEach(b => b.setAttribute('aria-pressed', String(b === tombol)));
+  // Batas ambil dari preset bisa melewati kedaluwarsa: geser kedaluwarsa ikut maju bila perlu.
+  if (nama === 'batas' && new Date(f.kadaluarsa.value) < new Date(f.batas.value)) {
+    f.kadaluarsa.value = keLokal(Math.min(new Date(f.batas.value).getTime() + 4 * 36e5, Date.now() + WAKTU.kadMaks));
+    f.querySelectorAll('[data-grup="kadaluarsa"]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+  }
+  validasiWaktu(f);
+}
+// Memeriksa rentang waktu dan memasang pesan bahasa Indonesia pada kolomnya. Mengembalikan pesan pertama, atau ''.
+function validasiWaktu(f) {
+  if (!f?.batas || !f?.kadaluarsa) return '';
+  const now = Date.now(), b = new Date(f.batas.value).getTime(), k = new Date(f.kadaluarsa.value).getTime();
+  const ubah = f.dataset.ubah === '1';
+  const batasBerubah = !ubah || f.batas.value !== f.dataset.batasAwal;
+  const kadBerubah = !ubah || f.kadaluarsa.value !== f.dataset.kadAwal || batasBerubah;
+  let pesanB = '', pesanK = '';
+  if (isNaN(b)) pesanB = 'Isi batas ambil.';
+  else if (batasBerubah && b < now + WAKTU.batasMin) pesanB = 'Batas ambil minimal 30 menit dari sekarang, supaya shelter sempat menjemput.';
+  else if (batasBerubah && b > now + WAKTU.batasMaks + 6e4) pesanB = 'Batas ambil maksimal 24 jam dari sekarang. Makanan surplus harus segera diselamatkan.';
+  if (isNaN(k)) pesanK = 'Isi waktu kedaluwarsa.';
+  else if (kadBerubah && !isNaN(b) && k < b) pesanK = 'Waktu kedaluwarsa tidak boleh lebih awal dari batas ambil.';
+  else if (kadBerubah && k > now + WAKTU.kadMaks + 6e4) pesanK = 'Rentang terlalu panjang: waktu kedaluwarsa maksimal 2 hari (48 jam) dari sekarang.';
+  // min/max dihitung ulang dari waktu sekarang (bukan saat form dibuka), supaya tidak kedaluwarsa sendiri.
+  if (f.dataset.pasangBatas === '1' || batasBerubah) { f.batas.min = keLokal(now + WAKTU.batasMin); f.batas.max = keLokal(now + WAKTU.batasMaks); }
+  if (f.dataset.pasangKad === '1' || kadBerubah) { if (!isNaN(b)) f.kadaluarsa.min = f.batas.value; f.kadaluarsa.max = keLokal(now + WAKTU.kadMaks); }
+  f.batas.setCustomValidity(pesanB);
+  f.kadaluarsa.setCustomValidity(pesanK);
+  const el = $('#ringkas-waktu');
+  if (el) {
+    const salah = pesanB || pesanK;
+    el.className = `rounded-xl px-4 py-3 text-sm ${salah ? 'bg-cabaimuda text-cabaiteks' : 'bg-halus text-tinta'}`;
+    // "dalam 2j" / "sampai besok, 15:00" dan "8j lagi" / "sampai Selasa, 15:00"
+    const frasa = (v, durasiFn) => { const t = labelWaktu(v, '§').teks, d = t.match(/^(?:Segera berakhir · |§ )(.+)$/);
+      return d ? durasiFn(d[1]) : 'sampai ' + t.replace(/^(Besok|Hari ini)/, x => x.toLowerCase()); };
+    el.innerHTML = salah ? e(salah)
+      : `Shelter bisa mengambil <b>${e(frasa(f.batas.value, d => 'dalam ' + d))}</b>. Makanan layak dikonsumsi <b>${e(frasa(f.kadaluarsa.value, d => d + ' lagi'))}</b>.`;
+  }
+  return pesanB || pesanK;
+}
+function pratinjauDiskon(form) {
+  const n = +form.normal.value, d = +form.diskon.value, el = $('#pratinjau-diskon');
+  // Harga shelter mengikuti 50% harga rescue (dibulatkan Rp500) sampai penyedia mengubahnya sendiri.
+  const sh = form.shelter;
+  if (sh && sh.dataset.sentuh !== '1' && d) sh.value = Math.min(d, Math.round(d * 0.5 / 500) * 500);
+  const elS = $('#pratinjau-shelter');
+  if (elS && sh && sh.value !== '') {
+    const s = +sh.value;
+    elS.textContent = s > d ? 'Harga shelter tidak boleh lebih mahal dari harga rescue' : `Shelter hemat ${diskon(n || d, s)}% dari harga normal`;
+    elS.className = 'petunjuk ' + (s > d ? '!text-cabaiteks' : '');
+  }
+  if (!el || !n) return;
+  el.textContent = d > n ? 'Harga rescue melebihi harga normal' : `Diskon ${diskon(n, d)}% untuk pembeli`;
+  el.className = 'petunjuk ' + (d > n ? '!text-cabaiteks' : '');
+}
+function simpanMakanan(ev, id) {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  const batas = new Date(f.batas), kad = new Date(f.kadaluarsa);
+  if (+f.diskon > +f.normal) return toast('peringatan', 'Periksa harga', 'Harga rescue tidak boleh lebih tinggi dari harga normal.');
+  if (+f.shelter > +f.diskon) return toast('peringatan', 'Periksa harga', 'Harga food shelter tidak boleh lebih mahal dari harga rescue.');
+  const salahWaktu = validasiWaktu(ev.target);   // dicek ulang saat simpan: "sekarang" terus bergerak
+  if (salahWaktu) { ev.target.reportValidity(); return toast('peringatan', 'Periksa waktu', e(salahWaktu)); }
+  const isi = { nama_makanan: f.nama.trim(), satuan_makanan: f.satuan.trim(), harga_normal: +f.normal, harga_diskon: +f.diskon, harga_shelter: +f.shelter,
+                batas_ambil: batas.toISOString(), waktu_kadaluarsa: kad.toISOString(),
+                foto_url: (f.foto || '').trim() || null };
+  if (id) {
+    const m = makananById(id), baru = +f.stok;
+    isi.stok_tersedia = baru;
+    isi.stok_awal = m.stok_awal + Math.max(0, baru - m.stok_tersedia);
+    // Waktu yang tidak diubah tidak dikirim, supaya aturan waktu database tidak menolak koreksi stok/harga.
+    if (f.batas === ev.target.dataset.batasAwal) delete isi.batas_ambil;
+    if (f.kadaluarsa === ev.target.dataset.kadAwal && !isi.batas_ambil) delete isi.waktu_kadaluarsa;
+    aksi(() => q(S.sb.from('makanan_sisa').update(isi).eq('id_makanan', id)), 'Perubahan tersimpan', ev.submitter);
+  } else {
+    Object.assign(isi, { id_penyedia: S.profil.id_penyedia, stok_awal: +f.stok, stok_tersedia: +f.stok });
+    aksi(() => q(S.sb.from('makanan_sisa').insert(isi)), 'Makanan terpasang di etalase', ev.submitter, 'Shelter sudah bisa melihat dan memintanya.');
+  }
+}
+function tarikMakanan(id) {
+  const m = makananById(id);
+  konfirmasi({ judul: `Tarik ${e(m.nama_makanan)} dari etalase?`, teks: 'Stok tersedia diubah menjadi 0 sehingga shelter tidak bisa memintanya lagi. Riwayat permintaan tetap tersimpan.',
+    tombol: 'Tarik dari etalase', aksi: btn => aksi(() => q(S.sb.from('makanan_sisa').update({ stok_tersedia: 0 }).eq('id_makanan', id)), 'Makanan ditarik dari etalase', btn) });
+}
+function hapusMakanan(id) {
+  const m = makananById(id);
+  konfirmasi({ judul: `Hapus ${e(m.nama_makanan)}?`, teks: 'Makanan yang belum pernah diminta akan dihapus permanen. Jika sudah pernah diminta, gunakan "Tarik" agar riwayatnya tetap utuh.',
+    tombol: 'Hapus permanen', bahaya: true, aksi: btn => aksi(() => q(S.sb.from('makanan_sisa').delete().eq('id_makanan', id)), 'Makanan dihapus', btn) });
+}
+
+function kartuPermintaanPenyedia(p, tombol) {
+  return `<article class="kartu p-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div><p class="text-xs text-samar">#${p.id_permintaan}, ${tgl(p.tgl_permintaan)}</p>
+        <h3 class="mt-0.5 flex flex-wrap items-center gap-2 text-lg font-bold tracking-tight">${e(p.nama_shelter)}${chipPemesan(p)}</h3>
+        <p class="text-sm text-samar">${p.jenis_pemesan === 'Pembeli' ? '' : `${e(p.penanggung_jawab)}, `}${e(p.telp_shelter)}</p></div>
+      <p class="text-lg font-semibold tabular-nums">${rp(totalTampil(p))}</p></div>
+    <div class="mt-4">${stepper(p)}</div>
+    <ul class="mt-4 divide-y divide-garis text-sm">${barisItem(p)}</ul>
+    ${p.catatan_permintaan ? `<p class="mt-3 rounded-lg bg-daunmuda px-3 py-2 text-sm">${ic('message-square', 'w-3.5 h-3.5 inline mr-1.5 text-dauntinta')}${e(p.catatan_permintaan)}</p>` : ''}
+    ${tombol ? `<div class="mt-4 flex flex-wrap items-center gap-2 border-t border-garis pt-4">${tombol}</div>` : ''}
+  </article>`;
+}
+function vAntrean() {
+  const minta = S.data.minta || [], menunggu = minta.filter(p => tahap(p).n === 1).reverse();
+  const diproses = minta.filter(p => p.status_permintaan !== 'Menunggu').slice(0, 6);
+  return `${menunggu.length
+    ? `<div class="grid gap-5 xl:grid-cols-2">${menunggu.map(p => kartuPermintaanPenyedia(p, tombolAntrean(p))).join('')}</div>`
+    : kosong('Antrean bersih', 'Belum ada permintaan baru. Permintaan dari shelter akan muncul di sini.')}
+    ${diproses.length ? `<h2 class="mt-8 text-lg font-bold">Baru diproses</h2>
+      <div class="mt-3 kartu divide-y divide-garis">${diproses.map(p => `<div class="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+        <span class="font-semibold">#${p.id_permintaan}</span><span class="flex-1 min-w-[140px]">${e(p.nama_shelter)}</span>
+        <span class="tabular-nums text-samar">${porsiTampil(p)} porsi</span>${chipStatus(p.status_permintaan)}</div>`).join('')}</div>` : ''}`;
+}
+
+function bukaSetujui(id) {
+  const p = S.data.minta.find(x => x.id_permintaan === id), baris = detailDari(id);
+  bukaModal(`${kepala('Tinjau permintaan #' + id, e(p.nama_shelter))}
+    <form class="px-5 sm:px-6 pb-6" onsubmit="kirimSetujui(event,${id})" oninput="totalSetujui(this)">
+      <p class="text-sm text-samar">Sesuaikan jumlah yang bisa kamu berikan. Sistem tetap membatasi ke stok yang benar-benar tersedia saat disetujui.</p>
+      <div class="mt-4 grid gap-3">${baris.map(d => {
+        const m = makananById(d.id_makanan), lewat = m && new Date(m.batas_ambil) < new Date();
+        const usul = lewat ? 0 : Math.min(d.jumlah_diminta, m?.stok_tersedia ?? 0);
+        return `<div class="rounded-xl border ${usul < d.jumlah_diminta ? 'border-kunyit' : 'border-garis'} p-3">
+          <div class="flex items-center justify-between gap-3"><div class="min-w-0"><p class="font-semibold">${e(m?.nama_makanan)}</p>
+            <p class="text-xs text-samar">Diminta ${d.jumlah_diminta}, stok ${m?.stok_tersedia ?? 0} ${e(m?.satuan_makanan || '')}, ${rp(d.harga_satuan)}/satuan</p></div>
+            <input class="input w-20 text-center" type="number" name="q-${d.id_detail}" min="0" max="${d.jumlah_diminta}" value="${usul}" data-harga="${d.harga_satuan}" aria-label="Jumlah disetujui ${e(m?.nama_makanan)}"></div>
+          ${lewat ? `<p class="mt-2 text-xs text-cabaiteks">Batas ambil sudah lewat.</p>` : usul < d.jumlah_diminta ? `<p class="mt-2 text-xs font-medium text-kunyitteks">Stok tidak cukup untuk seluruh permintaan.</p>` : ''}</div>`;
+      }).join('')}</div>
+      <div class="mt-4 flex items-center justify-between rounded-xl bg-halus px-4 py-3"><span class="text-sm text-samar">Total tagihan ke shelter</span><span class="text-xl font-semibold tabular-nums" id="total-setujui">–</span></div>
+      <button class="btn-utama mt-5 w-full py-3">${ic('check-check')}Setujui permintaan</button>
+    </form>`);
+  totalSetujui($('#modal form'));
+}
+function totalSetujui(form) {
+  const total = [...form.querySelectorAll('input[data-harga]')].reduce((a, i) => a + (+i.value || 0) * +i.dataset.harga, 0);
+  const el = $('#total-setujui'); if (el) el.textContent = rp(total);
+}
+// Tombol antrean: Setujui sekali klik (jumlah diminta; database tetap membatasi ke stok), ubah jumlah, atau tolak.
+function tombolAntrean(p, ringkas = false) {
+  const kecil = ringkas ? 'py-2 px-3' : '';
+  return `<button class="btn-utama ${kecil}" onclick="setujuiCepat(${p.id_permintaan},this)">${ic('check')}Setujui</button>
+    <button class="btn-bahaya ${kecil}" onclick="bukaTolak(${p.id_permintaan})">${ic('x')}Tolak</button>
+    <button class="btn-hantu ${kecil}" onclick="bukaSetujui(${p.id_permintaan})" title="Sesuaikan jumlah sebelum menyetujui">${ic('sliders-horizontal')}${ringkas ? '' : 'Ubah jumlah'}</button>`;
+}
+function setujuiCepat(id, tombol) {
+  const jumlahPer = {};
+  detailDari(id).forEach(d => { jumlahPer[d.id_detail] = d.jumlah_diminta; });
+  if (!Object.keys(jumlahPer).length) return bukaSetujui(id);
+  jalankanSetujui(id, jumlahPer, tombol);
+}
+async function kirimSetujui(ev, id) {
+  ev.preventDefault();
+  const jumlahPer = {};
+  ev.target.querySelectorAll('input[name^="q-"]').forEach(i => jumlahPer[i.name.slice(2)] = Math.max(0, +i.value || 0));
+  if (!Object.values(jumlahPer).some(v => v > 0)) return toast('peringatan', 'Tidak ada porsi yang disetujui', 'Isi minimal satu jumlah, atau tolak permintaan ini.');
+  jalankanSetujui(id, jumlahPer, ev.submitter);
+}
+async function jalankanSetujui(id, jumlahPer, tombol) {
+  const hasil = await aksi(() => q(S.sb.rpc('fn_setujui_permintaan', { p_id_permintaan: id, p_jumlah: jumlahPer })),
+    null, tombol);
+  if (!hasil) return;
+  toast('sukses', 'Permintaan disetujui', `${hasil.porsi} porsi, tagihan ${rp(hasil.total)}. Shelter akan diminta membayar.`);
+  if (hasil.dibatasi?.length) toast('peringatan', 'Sebagian jumlah dibatasi', hasil.dibatasi.map(b =>
+    `${e(b.nama)}: ${b.disetujui} dari ${b.diminta_setuju} (${e(b.alasan)})`).join('<br>'));
+}
+function bukaTolak(id) {
+  const p = S.data.minta.find(x => x.id_permintaan === id);
+  const cepat = ['Stok sudah habis', 'Makanan sudah tidak layak', 'Di luar jam operasional', 'Tidak bisa menyiapkan tepat waktu'];
+  bukaModal(`${kepala('Tolak permintaan #' + id, e(p.nama_shelter))}
+    <form class="px-5 sm:px-6 pb-6" onsubmit="kirimTolak(event,${id})">
+      <p class="text-sm text-samar">Alasan akan dilihat shelter supaya mereka bisa mencari makanan lain.</p>
+      <div class="mt-3 flex flex-wrap gap-2">${cepat.map(c => `<button type="button" class="chip-netral py-1.5 px-3 text-sm hover:bg-halus" onclick="this.form.alasan.value='${c}'">${c}</button>`).join('')}</div>
+      <label class="lbl mt-4">Alasan<textarea class="input" name="alasan" rows="3" required maxlength="255"></textarea></label>
+      <button class="btn mt-5 w-full py-3 bg-cabai text-white hover:bg-cabaiteks">${ic('x')}Tolak permintaan</button>
+    </form>`);
+}
+function kirimTolak(ev, id) {
+  ev.preventDefault();
+  aksi(() => q(S.sb.rpc('fn_tolak_permintaan', { p_id_permintaan: id, p_alasan: new FormData(ev.target).get('alasan') })), 'Permintaan ditolak', ev.submitter);
+}
+
+function vVerifikasi() {
+  const minta = S.data.minta || [];
+  const verif = minta.filter(p => tahap(p).n === 2 && p.diajukan_pada);
+  const belum = minta.filter(p => tahap(p).n === 2 && !p.diajukan_pada);
+  const ambil = minta.filter(p => [3, 4].includes(tahap(p).n));
+  const selesai = minta.filter(p => tahap(p).n >= 5).slice(0, 8);
+  const bagian = (judul, n, isi) => `<h2 class="mt-8 first:mt-0 text-lg font-bold flex items-center gap-2">${judul}<span class="chip-netral">${n}</span></h2><div class="mt-3 grid gap-4">${isi}</div>`;
+  return `<div>
+    ${bagian('Pembayaran menunggu verifikasi', verif.length, verif.length ? verif.map(p => kartuPermintaanPenyedia(p, `
+      <div class="flex-1 min-w-[200px] text-sm"><p>${e(p.metode_pembayaran)}, ref. <b>${e(p.referensi_bayar)}</b></p><p class="text-samar">Dikirim ${tgl(p.diajukan_pada)}</p></div>
+      <button class="btn-utama" onclick="konfirmasiBayar(${p.id_permintaan})">${ic('badge-check')}Konfirmasi lunas</button>`)).join('')
+      : `<p class="kartu p-4 text-sm text-samar">Tidak ada bukti bayar yang menunggu.</p>`)}
+    ${bagian('Menunggu dijemput', ambil.length, ambil.length ? ambil.map(p => kartuPermintaanPenyedia(p, `
+      <div class="flex-1 min-w-[200px] text-sm">${p.jadwal_dikonfirmasi
+        ? `<p>Dijemput <b>${tgl(p.waktu_dijadwalkan)}</b> oleh ${e(p.nama_pengambil)}</p>`
+        : `<p>Pemesan belum menentukan jam jemput.</p><p class="text-samar">Paling lambat ${tgl(p.waktu_dijadwalkan)}</p>`}</div>
+      <button class="btn-utama" onclick="selesaikanAmbil(${p.id_permintaan})">${ic('package-check')}Tandai sudah diambil</button>`)).join('')
+      : `<p class="kartu p-4 text-sm text-samar">Tidak ada makanan yang menunggu dijemput.</p>`)}
+    ${belum.length ? bagian('Belum dibayar pemesan', belum.length, `<div class="kartu divide-y divide-garis">${belum.map(p => `<div class="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+      <span class="font-semibold">#${p.id_permintaan}</span><span class="flex-1">${e(p.nama_shelter)}</span><span class="tabular-nums">${rp(p.total_bayar)}</span><span class="text-samar">disetujui ${tgl(p.diproses_pada)}</span></div>`).join('')}</div>`) : ''}
+    ${selesai.length ? bagian('Selesai terakhir', selesai.length, `<div class="kartu divide-y divide-garis">${selesai.map(p => `<div class="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+      <span class="font-semibold">#${p.id_permintaan}</span><span class="flex-1">${e(p.nama_shelter)}</span><span class="tabular-nums">${p.total_porsi} porsi, ${rp(p.total_bayar)}</span><span class="text-samar">${tgl(p.waktu_selesai)}</span></div>`).join('')}</div>`) : ''}
+  </div>`;
+}
+function konfirmasiBayar(id) {
+  const p = S.data.minta.find(x => x.id_permintaan === id);
+  konfirmasi({ judul: 'Konfirmasi pembayaran lunas?', teks: `Pastikan ${rp(p.total_bayar)} dengan referensi <b class="text-tinta">${e(p.referensi_bayar)}</b> sudah masuk lewat ${e(p.metode_pembayaran)}.`,
+    tombol: 'Ya, sudah lunas', aksi: btn => aksi(() => q(S.sb.rpc('fn_konfirmasi_pembayaran', { p_id_permintaan: id })), 'Pembayaran dikonfirmasi', btn, 'Shelter bisa menjadwalkan pengambilan.') });
+}
+function selesaikanAmbil(id) {
+  const p = S.data.minta.find(x => x.id_permintaan === id);
+  if (p.status_pembayaran !== 'Lunas') return toast('peringatan', 'Belum bisa diserahkan', 'Pembayaran untuk permintaan ini belum lunas.');
+  konfirmasi({ judul: 'Makanan sudah diambil?', teks: `${p.total_porsi} porsi untuk ${e(p.nama_shelter)} akan ditandai selesai, dan permintaan ditutup.`,
+    tombol: 'Ya, sudah diambil', aksi: btn => aksi(() => q(S.sb.rpc('fn_selesaikan_pengambilan', { p_id_permintaan: id })), 'Pengambilan selesai', btn, 'Terima kasih sudah menyelamatkan makanan hari ini.') });
+}
+
+/* =====================================================================
+   12. ADMIN
+   ===================================================================== */
+function warnaVar(n, a = 1) { const v = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return `rgb(${v} / ${a})`; }
+
+function dataGrafik() {
+  const minta = S.data.minta || [], terlayani = minta.filter(p => ['Disetujui', 'Selesai'].includes(p.status_permintaan));
+  const kelompok = {};
+  terlayani.forEach(p => { const k = S.modeGrafik === 'kategori' ? (p.jenis_usaha || 'Lainnya') : p.nama_usaha; kelompok[k] = (kelompok[k] || 0) + p.total_porsi; });
+  const porsi = Object.entries(kelompok).sort((a, b) => b[1] - a[1]);
+  const perHari = {};
+  (S.data.bagi || []).forEach(b => { const k = keLokal(b.tgl_distribusi).slice(0, 10); perHari[k] = (perHari[k] || 0) + b.jumlah_penerima; });
+  const jangkauan = Object.entries(perHari).sort((a, b) => a[0].localeCompare(b[0])).slice(-30)
+    .map(([k, v]) => [new Date(k + 'T00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), v]);
+  const urutStatus = ['Menunggu', 'Disetujui', 'Selesai', 'Ditolak', 'Dibatalkan', 'Kedaluwarsa'];
+  const status = urutStatus.map(s => [s, minta.filter(p => p.status_permintaan === s).length]);
+  const diminta = jumlah(terlayani, p => p.total_porsi_diminta), diberi = jumlah(terlayani, p => p.total_porsi);
+  return { porsi, jangkauan, status, pemenuhan: diminta ? Math.round(diberi / diminta * 100) : 0, diminta, diberi };
+}
+function tabelData(judul, kolom, baris) {
+  return `<details class="mt-3 text-sm"><summary class="cursor-pointer text-samar hover:text-tinta">Lihat sebagai tabel</summary>
+    <table class="tabel mt-2 w-full"><caption class="sr-only">${judul}</caption><thead><tr>${kolom.map((k, i) => `<th class="${i ? 'text-right' : ''}">${k}</th>`).join('')}</tr></thead>
+    <tbody>${baris.map(r => `<tr>${r.map((c, i) => `<td class="${i ? 'text-right tabular-nums' : ''}">${e(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`;
+}
+function vAnalitik() {
+  const d = S.data.dampak || {}, g = dataGrafik();
+  const kpi = [
+    ['utensils', 'Porsi diselamatkan', angka(d.porsi_diselamatkan)],
+    ['users', 'Penerima manfaat', angka(d.penerima_manfaat)],
+    ['clipboard-check', 'Permintaan terlayani', angka(d.total_permintaan_selesai)],
+    ['building-2', 'Mitra aktif', angka(d.mitra_aktif)],
+    ['coins', 'Nilai pasar makanan', rp(d.nilai_pasar_rupiah)],
+    ['piggy-bank', 'Penghematan shelter', rp(d.penghematan_shelter)]
+  ];
+  const panel = (id, judul, sub, isiExtra, tabel, kosongTeks, tinggi = 'h-64') => `<section class="kartu p-6">
+    <div class="flex flex-wrap items-start justify-between gap-3"><div><h2 class="font-bold">${judul}</h2><p class="text-sm text-samar">${sub}</p></div>${isiExtra}</div>
+    ${tabel ? `<div class="relative mt-4 ${tinggi}"><canvas id="${id}" role="img" aria-label="${judul}"></canvas></div>${tabel}`
+      : `<p class="mt-4 rounded-xl bg-daunmuda p-6 text-center text-sm text-samar">${kosongTeks}</p>`}</section>`;
+  const toggle = `<div class="flex gap-1 rounded-xl bg-halus border border-garis p-1 text-sm" role="tablist">${[['kategori', 'Kategori'], ['penyedia', 'Penyedia']].map(([v, l]) =>
+    `<button role="tab" aria-selected="${S.modeGrafik === v}" class="rounded-lg px-3 py-1 font-semibold ${S.modeGrafik === v ? 'bg-kartu shadow-sm' : 'text-samar'}" onclick="S.modeGrafik='${v}';render()">${l}</button>`).join('')}</div>`;
+  return `
+    <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">${kpi.map(([i, l, v]) => `<div class="kartu p-6 flex items-center gap-4">
+      <span class="grid h-11 w-11 place-items-center rounded-xl bg-daunmuda text-dauntinta">${ic(i, 'w-5 h-5')}</span>
+      <div><p class="text-2xl font-semibold tracking-tight tabular-nums">${v}</p><p class="text-sm text-samar">${l}</p></div></div>`).join('')}</div>
+    <div class="mt-6 grid gap-6 xl:grid-cols-2">
+      ${panel('g-porsi', 'Porsi diselamatkan', `per ${S.modeGrafik}, dari permintaan yang disetujui`, toggle,
+        g.porsi.length ? tabelData('Porsi diselamatkan', [S.modeGrafik === 'kategori' ? 'Kategori' : 'Penyedia', 'Porsi'], g.porsi) : '', 'Belum ada permintaan yang disetujui.')}
+      ${panel('g-jangkauan', 'Jangkauan distribusi', 'Penerima manfaat per hari', '',
+        g.jangkauan.length ? tabelData('Jangkauan distribusi', ['Tanggal', 'Penerima'], g.jangkauan) : '', 'Belum ada distribusi yang dicatat.')}
+      ${panel('g-status', 'Status permintaan', 'Jumlah permintaan per status', '',
+        g.status.some(s => s[1]) ? tabelData('Status permintaan', ['Status', 'Jumlah'], g.status) : '', 'Belum ada permintaan.', 'h-56')}
+      <section class="kartu p-6"><h2 class="font-bold">Tingkat pemenuhan</h2><p class="text-sm text-samar">Porsi disetujui dibanding porsi diminta</p>
+        <p class="mt-6 text-5xl font-semibold tracking-tight tabular-nums">${g.pemenuhan}%</p>
+        <div class="mt-4 h-2 rounded-full bg-garis overflow-hidden"><div class="h-full rounded-full bg-daun" style="width:${g.pemenuhan}%"></div></div>
+        <p class="mt-3 text-sm text-samar">${angka(g.diberi)} dari ${angka(g.diminta)} porsi yang diminta pada permintaan terlayani bisa dipenuhi. Sisanya tidak terpenuhi karena stok terbatas atau jumlahnya disesuaikan penyedia.</p></section>
+    </div>`;
+}
+function buatGrafik() {
+  S.charts.forEach(c => c.destroy()); S.charts = [];
+  if (S.halaman !== 'analitik' || !window.Chart) return;
+  const g = dataGrafik(), warna = warnaVar('--daun'), garis = warnaVar('--garis'), samar = warnaVar('--samar'), tinta = warnaVar('--tinta');
+  Chart.defaults.font.family = "'DM Sans', system-ui, sans-serif";
+  Chart.defaults.color = samar;
+  const dasar = (horizontal, judulNilai) => ({
+    responsive: true, maintainAspectRatio: false, indexAxis: horizontal ? 'y' : 'x',
+    plugins: { legend: { display: false },
+      tooltip: { backgroundColor: warnaVar('--kartu'), titleColor: tinta, bodyColor: tinta, borderColor: garis, borderWidth: 1, padding: 10, displayColors: false,
+                 callbacks: { label: c => `${angka(c.parsed[horizontal ? 'x' : 'y'])} ${judulNilai}` } } },
+    scales: {
+      [horizontal ? 'x' : 'y']: { beginAtZero: true, grid: { color: garis }, border: { display: false }, ticks: { precision: 0 } },
+      [horizontal ? 'y' : 'x']: { grid: { display: false }, border: { color: garis }, ticks: { color: tinta } }
+    }
+  });
+  const ds = data => ({ data, backgroundColor: warna, hoverBackgroundColor: warnaVar('--daun', 0.8), borderRadius: 4, borderSkipped: 'start', maxBarThickness: 22 });
+  const buat = (id, label, data, horizontal, judulNilai) => {
+    const el = document.getElementById(id); if (!el) return;
+    S.charts.push(new Chart(el, { type: 'bar', data: { labels: label, datasets: [ds(data)] }, options: dasar(horizontal, judulNilai) }));
+  };
+  if (g.porsi.length) buat('g-porsi', g.porsi.map(x => x[0]), g.porsi.map(x => x[1]), true, 'porsi');
+  if (g.jangkauan.length) buat('g-jangkauan', g.jangkauan.map(x => x[0]), g.jangkauan.map(x => x[1]), false, 'penerima');
+  if (g.status.some(s => s[1])) buat('g-status', g.status.map(x => x[0]), g.status.map(x => x[1]), true, 'permintaan');
+}
+
+function chipVerifikasi(s) {
+  const peta = { Terverifikasi: 'chip-ok', Menunggu: 'chip-tunggu', Ditolak: 'chip-buruk' };
+  return `<span class="${peta[s] || 'chip-netral'}">${e(s || '–')}</span>`;
+}
+function vMitra() {
+  const pengguna = S.data.pengguna || [];
+  const akun = (kunci, id) => pengguna.find(u => u[kunci] === id);
+  const statusAkun = a => a ? (a.user_id ? `<span class="chip-lembut">${ic('link', 'w-3 h-3')}Tertaut</span>` : '<span class="chip-netral">Belum login</span>') : '<span class="text-samar">–</span>';
+  // Antrean verifikasi: penyedia & shelter baru yang menunggu keputusan admin.
+  const antre = [
+    ...(S.data.penyedia || []).filter(p => p.status_verifikasi === 'Menunggu').map(p => ({ tabel: 'penyedia_makanan', id: p.id_penyedia, jenis: 'Penyedia makanan', ikon: 'store',
+        nama: p.nama_usaha, baris: [p.jenis_usaha, p.alamat, `${p.no_telp} · ${p.email_penyedia}`], sejak: p.dibuat_pada, pj: akun('id_penyedia', p.id_penyedia)?.nama_lengkap })),
+    ...(S.data.shelter || []).filter(s => s.status_verifikasi === 'Menunggu').map(s => ({ tabel: 'food_shelter', id: s.id_shelter, jenis: 'Food shelter', ikon: 'heart-handshake',
+        nama: s.nama_shelter, baris: [s.alamat, `${s.telp_shelter}`], sejak: s.dibuat_pada, pj: s.penanggung_jawab }))
+  ].sort((a, b) => new Date(a.sejak) - new Date(b.sejak));
+  const kartuAntre = x => `<article class="kartu p-5">
+      <div class="flex items-start gap-3"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#F3F3F3]">${ic(x.ikon, 'w-5 h-5')}</span>
+        <div class="min-w-0 flex-1"><p class="text-xs text-samar">${x.jenis} · daftar ${tgl(x.sejak)}</p><h3 class="font-bold">${e(x.nama)}</h3>
+          ${x.baris.filter(Boolean).map(b => `<p class="text-sm text-samar">${e(b)}</p>`).join('')}
+          ${x.pj ? `<p class="text-sm text-samar">Penanggung jawab: ${e(x.pj)}</p>` : ''}</div></div>
+      <p class="mt-3 rounded-lg bg-[#F3F3F3] px-3 py-2 text-xs text-zinc-600">Periksa nama, alamat, dan nomor telepon (mis. dengan menelepon) sebelum menyetujui.</p>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button class="btn-utama py-2" onclick="verifikasiMitra('${x.tabel}',${x.id},'Terverifikasi',this)">${ic('badge-check')}Setujui</button>
+        <button class="btn-bahaya py-2" onclick="bukaTolakMitra('${x.tabel}',${x.id})">${ic('x')}Tolak</button></div></article>`;
+
+  const tabs = [['penyedia', 'Penyedia', (S.data.penyedia || []).length], ['shelter', 'Shelter', (S.data.shelter || []).length], ['pembeli', 'Pembeli', (S.data.pembeli || []).length]];
+  const sakelar = (tabel, id, aktif) => `<button role="switch" aria-checked="${aktif}" onclick="setAktif('${tabel}',${id},${!aktif})"
+      class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${aktif ? 'bg-daun' : 'bg-zinc-300'}" aria-label="${aktif ? 'Nonaktifkan' : 'Aktifkan'}">
+      <span class="inline-block h-5 w-5 rounded-full bg-white shadow transition ${aktif ? 'translate-x-5' : 'translate-x-0.5'}"></span></button>`;
+  const ubahVerif = (tabel, id, st) => st === 'Terverifikasi'
+    ? `<button class="text-xs font-semibold text-samar hover:text-tinta" onclick="bukaTolakMitra('${tabel}',${id})">Cabut</button>`
+    : `<button class="text-xs font-semibold text-dauntinta hover:underline" onclick="verifikasiMitra('${tabel}',${id},'Terverifikasi',this)">Setujui</button>`;
+  const isi = S.tabMitra === 'penyedia'
+    ? `<thead><tr><th>Penyedia</th><th>Kontak</th><th>Alamat</th><th>Verifikasi</th><th>Akun</th><th>Aktif</th></tr></thead><tbody>${(S.data.penyedia || []).map(p => `<tr>
+          <td><p class="font-semibold">${e(p.nama_usaha)}</p><p class="text-samar">${e(p.jenis_usaha)}</p></td>
+          <td><p>${e(p.no_telp)}</p><p class="text-samar">${e(p.email_penyedia)}</p></td><td class="min-w-[180px]">${e(p.alamat)}</td>
+          <td><div class="flex flex-col items-start gap-1">${chipVerifikasi(p.status_verifikasi)}${p.catatan_verifikasi ? `<span class="text-xs text-samar">${e(p.catatan_verifikasi)}</span>` : ''}${ubahVerif('penyedia_makanan', p.id_penyedia, p.status_verifikasi)}</div></td>
+          <td>${statusAkun(akun('id_penyedia', p.id_penyedia))}</td>
+          <td>${sakelar('penyedia_makanan', p.id_penyedia, p.aktif)}</td></tr>`).join('')}</tbody>`
+    : S.tabMitra === 'pembeli'
+    ? `<thead><tr><th>Pembeli</th><th>Telepon</th><th>Terdaftar</th><th>Akun</th><th>Aktif</th></tr></thead><tbody>${(S.data.pembeli || []).map(b => `<tr>
+          <td class="font-semibold">${e(b.nama_pembeli)}</td><td>${e(b.telp_pembeli)}</td><td class="whitespace-nowrap">${tglPendek(b.dibuat_pada)}</td>
+          <td>${statusAkun(akun('id_pembeli', b.id_pembeli))}</td>
+          <td>${sakelar('pembeli', b.id_pembeli, b.aktif)}</td></tr>`).join('')}</tbody>`
+    : `<thead><tr><th>Shelter</th><th>Penanggung jawab</th><th>Alamat</th><th>Verifikasi</th><th>Akun</th><th>Aktif</th></tr></thead><tbody>${(S.data.shelter || []).map(s => `<tr>
+          <td class="font-semibold">${e(s.nama_shelter)}</td><td><p>${e(s.penanggung_jawab)}</p><p class="text-samar">${e(s.telp_shelter)}</p></td>
+          <td class="min-w-[180px]">${e(s.alamat)}</td>
+          <td><div class="flex flex-col items-start gap-1">${chipVerifikasi(s.status_verifikasi)}${s.catatan_verifikasi ? `<span class="text-xs text-samar">${e(s.catatan_verifikasi)}</span>` : ''}${ubahVerif('food_shelter', s.id_shelter, s.status_verifikasi)}</div></td>
+          <td>${statusAkun(akun('id_shelter', s.id_shelter))}</td>
+          <td>${sakelar('food_shelter', s.id_shelter, s.aktif)}</td></tr>`).join('')}</tbody>`;
+  return `
+    <section><h2 class="flex items-center gap-2 text-lg font-bold">Menunggu verifikasi <span class="chip-netral">${antre.length}</span></h2>
+      <p class="mt-1 text-sm text-samar">Penyedia baru belum bisa memasang makanan dan shelter baru belum bisa memesan sampai disetujui.</p>
+      <div class="mt-3">${antre.length ? `<div class="grid gap-4 md:grid-cols-2">${antre.map(kartuAntre).join('')}</div>`
+        : kosong('Antrean verifikasi kosong', 'Pendaftar baru akan muncul di sini.', '', 'badge-check')}</div></section>
+    <section class="mt-10"><h2 class="text-lg font-bold">Direktori</h2>
+      <div class="mt-3 flex gap-1 rounded-xl bg-halus border border-garis p-1 w-fit" role="tablist">${tabs.map(([v, l, n]) =>
+        `<button role="tab" aria-selected="${S.tabMitra === v}" class="rounded-lg px-4 py-2 text-sm font-semibold ${S.tabMitra === v ? 'bg-kartu' : 'text-samar'}" onclick="S.tabMitra='${v}';render()">${l} <span class="opacity-60 tabular-nums">${n}</span></button>`).join('')}</div>
+      <p class="mt-3 text-sm text-samar">Mitra yang dinonaktifkan tidak bisa memesan atau berjualan. Riwayat transaksinya tetap tersimpan.</p>
+      <div class="mt-4 kartu overflow-x-auto"><table class="tabel w-full text-sm">${isi}</table></div></section>`;
+}
+function setAktif(tabel, id, nilai) {
+  const kunci = { penyedia_makanan: 'id_penyedia', food_shelter: 'id_shelter', pembeli: 'id_pembeli' }[tabel];
+  aksi(() => q(S.sb.from(tabel).update({ aktif: nilai }).eq(kunci, id)), nilai ? 'Mitra diaktifkan' : 'Mitra dinonaktifkan');
+}
+function verifikasiMitra(tabel, id, status, tombol, catatan = null) {
+  const kunci = tabel === 'penyedia_makanan' ? 'id_penyedia' : 'id_shelter';
+  aksi(() => q(S.sb.from(tabel).update({ status_verifikasi: status, catatan_verifikasi: catatan }).eq(kunci, id)),
+    status === 'Terverifikasi' ? 'Mitra diverifikasi' : 'Verifikasi ditolak', tombol,
+    status === 'Terverifikasi' ? (tabel === 'food_shelter' ? 'Shelter sekarang bisa memesan.' : 'Penyedia sekarang bisa memasang makanan.') : 'Mitra melihat catatanmu dan bisa memperbaiki datanya.');
+}
+function bukaTolakMitra(tabel, id) {
+  const cepat = ['Nomor telepon tidak bisa dihubungi', 'Alamat tidak lengkap', 'Data organisasi tidak sesuai', 'Bukan organisasi sosial'];
+  bukaModal(`${kepala('Tolak verifikasi', 'Mitra akan melihat alasan ini di halaman Profil.')}
+    <form class="px-5 sm:px-6 pb-6" onsubmit="event.preventDefault();verifikasiMitra('${tabel}',${id},'Ditolak',event.submitter,this.alasan.value.trim())">
+      <div class="flex flex-wrap gap-2">${cepat.map(c => `<button type="button" class="chip-netral py-1.5 px-3 text-sm hover:bg-halus" onclick="this.form.alasan.value='${c}'">${c}</button>`).join('')}</div>
+      <label class="lbl mt-4">Alasan<textarea class="input" name="alasan" rows="3" required maxlength="255"></textarea></label>
+      <button class="btn mt-5 w-full py-3 bg-cabai text-white hover:bg-cabaiteks">${ic('x')}Tolak verifikasi</button>
+    </form>`);
+}
+
+function vSemua() {
+  const semua = S.data.minta || [], list = semua.filter(p => !S.saringSemua || p.status_permintaan === S.saringSemua);
+  if (!semua.length) return kosong('Belum ada permintaan', 'Permintaan dari shelter akan tercatat di sini.');
+  return `<div class="flex flex-wrap items-center gap-3"><select class="input w-auto" onchange="S.saringSemua=this.value;render()" aria-label="Saring status">
+      <option value="">Semua status (${semua.length})</option>${['Menunggu', 'Disetujui', 'Selesai', 'Ditolak', 'Dibatalkan', 'Kedaluwarsa'].map(s =>
+        `<option value="${s}" ${S.saringSemua === s ? 'selected' : ''}>${s} (${semua.filter(p => p.status_permintaan === s).length})</option>`).join('')}</select></div>
+    <div class="mt-4 kartu overflow-x-auto"><table class="tabel w-full text-sm">
+      <thead><tr><th>#</th><th>Tanggal</th><th>Pemesan</th><th>Penyedia</th><th class="text-right">Porsi</th><th class="text-right">Total</th><th>Status</th><th>Bayar</th><th>Ambil</th></tr></thead>
+      <tbody>${list.map(p => `<tr><td class="font-semibold">${p.id_permintaan}</td><td class="whitespace-nowrap">${tgl(p.tgl_permintaan)}</td>
+        <td class="min-w-[170px]"><p>${e(p.nama_shelter)}</p><div class="mt-1">${chipPemesan(p)}</div></td><td class="min-w-[150px]">${e(p.nama_usaha)}</td>
+        <td class="text-right tabular-nums">${porsiTampil(p)}</td>
+        <td class="text-right tabular-nums whitespace-nowrap">${rp(totalTampil(p))}</td>
+        <td>${chipStatus(p.status_permintaan)}</td><td>${p.status_pembayaran ? chipStatus(p.status_pembayaran) : '<span class="text-samar">–</span>'}</td>
+        <td>${p.status_pengambilan ? chipStatus(p.status_pengambilan) : '<span class="text-samar">–</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function vUlasan() {
+  const u = S.data.ulasan || [], minta = new Map((S.data.minta || []).map(p => [p.id_permintaan, p]));
+  if (!u.length) return kosong('Belum ada ulasan', 'Shelter bisa memberi ulasan setelah permintaannya selesai.');
+  const rata = jumlah(u, x => x.rating) / u.length;
+  return `<div class="kartu p-6 flex flex-wrap items-center gap-4"><p class="text-4xl font-semibold tabular-nums">${rata.toFixed(1).replace('.', ',')}</p>
+      <div>${bintang(Math.round(rata), 'w-5 h-5')}<p class="text-sm text-samar">rata-rata dari ${u.length} ulasan</p></div></div>
+    <div class="mt-4 grid gap-5 md:grid-cols-2">${u.map(x => { const p = minta.get(x.id_permintaan); return `<article class="kartu p-6">
+      <div class="flex items-start justify-between gap-3"><div>${bintang(x.rating)}<p class="mt-1 text-sm font-semibold">${e(p?.nama_shelter || 'Shelter')} untuk ${e(p?.nama_usaha || 'penyedia')}</p>
+        <p class="text-xs text-samar">Permintaan #${x.id_permintaan}, ${tgl(x.dibuat_pada)}</p></div>
+        <button class="btn-ikon text-cabaiteks" onclick="hapusUlasan(${x.id_ulasan})" aria-label="Hapus ulasan">${ic('trash-2')}</button></div>
+      <p class="mt-3 text-[15px]">${x.komentar ? e(x.komentar) : '<span class="text-samar">Tanpa komentar.</span>'}</p></article>`; }).join('')}</div>`;
+}
+function hapusUlasan(id) {
+  konfirmasi({ judul: 'Hapus ulasan ini?', teks: 'Gunakan hanya untuk ulasan yang melanggar aturan. Tindakan ini tidak bisa dibatalkan.', tombol: 'Hapus ulasan', bahaya: true,
+    aksi: btn => aksi(() => q(S.sb.from('ulasan').delete().eq('id_ulasan', id)), 'Ulasan dihapus', btn) });
+}
+
+/* =====================================================================
+   12b. PROFIL (semua peran)
+   ===================================================================== */
+function vProfil() {
+  const peran = S.profil.peran, o = S.org || {};
+  const st = o.status_verifikasi;
+  const baris = (l, v) => `<div class="flex justify-between gap-4 py-2 text-sm"><span class="text-samar">${l}</span><span class="text-right font-medium">${v}</span></div>`;
+  const f = (label, nama, nilai, extra = '') => `<label class="lbl">${label}<input class="input" name="${nama}" value="${e(nilai ?? '')}" required maxlength="255" ${extra}></label>`;
+  const telp = `pattern="[0-9+][0-9]{7,}" title="Angka saja, minimal 8 digit" inputmode="tel"`;
+  const isian = {
+    Penyedia: `<div class="grid gap-4 sm:grid-cols-2">${f('Nama usaha', 'nama_usaha', o.nama_usaha)}${f('Jenis usaha', 'jenis_usaha', o.jenis_usaha, 'maxlength="100"')}</div>
+      ${f('Alamat penjemputan', 'alamat', o.alamat)}
+      <div class="grid gap-4 sm:grid-cols-2">${f('Nomor telepon', 'no_telp', o.no_telp, telp)}${f('Nama penanggung jawab', 'nama_lengkap', S.profil.nama_lengkap)}</div>
+      ${kolomLokasi(o.latitude, o.longitude, 'Titik lokasi penjemputan')}`,
+    Shelter: `${f('Nama shelter / organisasi', 'nama_shelter', o.nama_shelter)}${f('Alamat', 'alamat', o.alamat)}
+      <div class="grid gap-4 sm:grid-cols-2">${f('Nomor telepon', 'telp_shelter', o.telp_shelter, telp)}${f('Penanggung jawab', 'penanggung_jawab', o.penanggung_jawab)}</div>
+      ${kolomLokasi(o.latitude, o.longitude)}`,
+    Pembeli: `<div class="grid gap-4 sm:grid-cols-2">${f('Nama lengkap', 'nama_pembeli', o.nama_pembeli)}${f('Nomor telepon', 'telp_pembeli', o.telp_pembeli, telp)}</div>
+      ${f('Alamat', 'alamat', o.alamat)}
+      ${kolomLokasi(o.latitude, o.longitude)}`,
+    Admin: f('Nama lengkap', 'nama_lengkap', S.profil.nama_lengkap)
+  }[peran];
+  const batas = S.batas && S.batas.per_hari ? `<div class="kartu p-6"><h2 class="font-bold">Batas pemesanan</h2>
+      ${baris('Per permintaan', `${S.batas.per_permintaan} porsi`)}${baris('Per hari', `${S.batas.per_hari} porsi`)}${baris('Sisa kuota hari ini', `${S.batas.sisa_hari_ini ?? S.batas.per_hari} porsi`)}
+      <p class="mt-2 text-xs text-samar">Batas ini menjaga agar makanan surplus bisa dinikmati lebih banyak orang.</p></div>` : '';
+  return `<div class="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
+    <div class="grid content-start gap-6">
+      <section class="kartu p-6">
+        <div class="flex items-center gap-3"><span class="grid h-12 w-12 place-items-center rounded-full bg-[#F3F3F3] text-lg font-bold">${e((namaOrg() || '?').charAt(0).toUpperCase())}</span>
+          <div class="min-w-0"><p class="truncate font-bold">${e(namaOrg())}</p><p class="truncate text-sm text-samar">${e(S.session.user.email)}</p></div></div>
+        <div class="mt-4 divide-y divide-garis">
+          ${baris('Peran', chipPeran(peran))}
+          ${st ? baris('Verifikasi', chipVerifikasi(st)) : ''}
+          ${o.diverifikasi_pada && st === 'Terverifikasi' ? baris('Diverifikasi', tgl(o.diverifikasi_pada)) : ''}
+          ${peran !== 'Admin' ? baris('Status akun', o.aktif === false ? '<span class="chip-buruk">Nonaktif</span>' : '<span class="chip-ok">Aktif</span>') : ''}
+          ${o.dibuat_pada ? baris('Terdaftar', tgl(o.dibuat_pada)) : ''}
+        </div>
+        ${st === 'Ditolak' && o.catatan_verifikasi ? `<p class="mt-4 rounded-lg bg-cabaimuda px-3 py-2 text-sm text-cabaiteks">Catatan admin: ${e(o.catatan_verifikasi)}</p>` : ''}
+      </section>
+      ${batas}
+    </div>
+    <section class="kartu p-6">
+      <h2 class="font-bold">Ubah data</h2>
+      <p class="mt-1 text-sm text-samar">${st === 'Ditolak' ? 'Setelah diperbaiki, simpan untuk mengajukan ulang verifikasi.' : 'Email masuk dikelola lewat akun Supabase dan tidak diubah di sini.'}</p>
+      <form class="mt-5 grid gap-4" onsubmit="simpanProfil(event)">${isian}
+        <button class="btn-utama w-full py-3">${ic('check')}${st === 'Ditolak' ? 'Simpan & ajukan ulang verifikasi' : 'Simpan perubahan'}</button></form>
+    </section></div>`;
+}
+async function simpanProfil(ev) {
+  ev.preventDefault();
+  const f = Object.fromEntries([...new FormData(ev.target)].map(([k, v]) => [k, String(v).trim()]));
+  const peran = S.profil.peran, ajukanUlang = S.org?.status_verifikasi === 'Ditolak';
+  const hasil = await aksi(async () => {
+    let nama = f.nama_lengkap;
+    // Titik peta: dua-duanya terisi atau dua-duanya kosong (aturan yang sama dijaga database).
+    const titik = f.latitude && f.longitude ? { latitude: +f.latitude, longitude: +f.longitude } : { latitude: null, longitude: null };
+    if (peran === 'Penyedia') await q(S.sb.from('penyedia_makanan').update({ nama_usaha: f.nama_usaha, jenis_usaha: f.jenis_usaha, alamat: f.alamat, no_telp: f.no_telp, ...titik }).eq('id_penyedia', S.profil.id_penyedia));
+    if (peran === 'Shelter') { await q(S.sb.from('food_shelter').update({ nama_shelter: f.nama_shelter, alamat: f.alamat, telp_shelter: f.telp_shelter, penanggung_jawab: f.penanggung_jawab, ...titik }).eq('id_shelter', S.profil.id_shelter)); nama = f.penanggung_jawab; }
+    if (peran === 'Pembeli') { await q(S.sb.from('pembeli').update({ nama_pembeli: f.nama_pembeli, telp_pembeli: f.telp_pembeli, alamat: f.alamat, ...titik }).eq('id_pembeli', S.profil.id_pembeli)); nama = f.nama_pembeli; }
+    if (nama && nama !== S.profil.nama_lengkap) await q(S.sb.from('pengguna').update({ nama_lengkap: nama }).eq('id_pengguna', S.profil.id_pengguna));
+    return true;
+  }, ajukanUlang ? 'Data dikirim ulang untuk verifikasi' : 'Profil tersimpan', ev.submitter, ajukanUlang ? 'Admin akan memeriksa datamu lagi.' : '');
+  if (hasil) { await muatProfil(); render(); }
+}
+
+/* =====================================================================
+   12c. KELOLA DATA (admin): CRUD untuk setiap tabel database
+   ===================================================================== */
+// t: text | teks (panjang) | tel | email | url | int | uang | waktu | pilih | bool | fk
+// Titik peta (berpasangan; dijaga constraint ck_*_koordinat). Disembunyikan dari tabel, tampil di form.
+const KOLOM_TITIK = [{ k: 'latitude', l: 'Latitude', t: 'desimal', min: -90, max: 90, sembunyi: 1 },
+                     { k: 'longitude', l: 'Longitude', t: 'desimal', min: -180, max: 180, sembunyi: 1 }];
+const TBL_DATA = {
+  penyedia_makanan: { label: 'Penyedia makanan', pk: 'id_penyedia', kolom: [
+    { k: 'nama_usaha', l: 'Nama usaha', t: 'text', wajib: 1 }, { k: 'jenis_usaha', l: 'Jenis usaha', t: 'text', wajib: 1 },
+    { k: 'alamat', l: 'Alamat', t: 'text', wajib: 1 }, { k: 'no_telp', l: 'Telepon', t: 'tel', wajib: 1 },
+    { k: 'email_penyedia', l: 'Email', t: 'email', wajib: 1 },
+    { k: 'status_verifikasi', l: 'Verifikasi', t: 'pilih', opsi: ['Menunggu', 'Terverifikasi', 'Ditolak'], wajib: 1, awal: 'Terverifikasi' },
+    { k: 'catatan_verifikasi', l: 'Catatan verifikasi', t: 'text' }, ...KOLOM_TITIK, { k: 'aktif', l: 'Aktif', t: 'bool', awal: true }] },
+  food_shelter: { label: 'Food shelter', pk: 'id_shelter', kolom: [
+    { k: 'nama_shelter', l: 'Nama shelter', t: 'text', wajib: 1 }, { k: 'alamat', l: 'Alamat', t: 'text', wajib: 1 },
+    { k: 'telp_shelter', l: 'Telepon', t: 'tel', wajib: 1 }, { k: 'penanggung_jawab', l: 'Penanggung jawab', t: 'text', wajib: 1 },
+    { k: 'status_verifikasi', l: 'Verifikasi', t: 'pilih', opsi: ['Menunggu', 'Terverifikasi', 'Ditolak'], wajib: 1, awal: 'Terverifikasi' },
+    { k: 'catatan_verifikasi', l: 'Catatan verifikasi', t: 'text' }, ...KOLOM_TITIK, { k: 'aktif', l: 'Aktif', t: 'bool', awal: true }] },
+  pembeli: { label: 'Pembeli', pk: 'id_pembeli', kolom: [
+    { k: 'nama_pembeli', l: 'Nama', t: 'text', wajib: 1 }, { k: 'telp_pembeli', l: 'Telepon', t: 'tel', wajib: 1 },
+    { k: 'alamat', l: 'Alamat', t: 'text' }, ...KOLOM_TITIK,
+    { k: 'aktif', l: 'Aktif', t: 'bool', awal: true }] },
+  makanan_sisa: { label: 'Makanan surplus', pk: 'id_makanan', kolom: [
+    { k: 'id_penyedia', l: 'Penyedia', t: 'fk', ref: 'penyedia_makanan', wajib: 1 }, { k: 'nama_makanan', l: 'Nama makanan', t: 'text', wajib: 1 },
+    { k: 'satuan_makanan', l: 'Satuan', t: 'text', wajib: 1, awal: 'porsi' },
+    { k: 'stok_awal', l: 'Stok awal', t: 'int', wajib: 1 }, { k: 'stok_tersedia', l: 'Stok tersedia', t: 'int', wajib: 1 },
+    { k: 'harga_normal', l: 'Harga normal', t: 'uang', wajib: 1 }, { k: 'harga_diskon', l: 'Harga rescue', t: 'uang', wajib: 1 },
+    { k: 'harga_shelter', l: 'Harga shelter', t: 'uang', wajib: 1 },
+    { k: 'batas_ambil', l: 'Batas ambil', t: 'waktu', wajib: 1 }, { k: 'waktu_kadaluarsa', l: 'Kedaluwarsa', t: 'waktu', wajib: 1 },
+    { k: 'foto_url', l: 'URL foto', t: 'url', sembunyi: 1 }] },
+  permintaan: { label: 'Permintaan', pk: 'id_permintaan', kolom: [
+    { k: 'id_shelter', l: 'Shelter', t: 'fk', ref: 'food_shelter' }, { k: 'id_pembeli', l: 'Pembeli', t: 'fk', ref: 'pembeli' },
+    { k: 'id_penyedia', l: 'Penyedia', t: 'fk', ref: 'penyedia_makanan', wajib: 1 },
+    { k: 'tgl_permintaan', l: 'Tanggal', t: 'waktu', ro: 1 },
+    { k: 'status_permintaan', l: 'Status', t: 'pilih', opsi: ['Menunggu', 'Disetujui', 'Ditolak', 'Dibatalkan', 'Selesai', 'Kedaluwarsa'], wajib: 1, awal: 'Menunggu' },
+    { k: 'catatan_permintaan', l: 'Catatan', t: 'teks', sembunyi: 1 }, { k: 'alasan_tolak', l: 'Alasan tolak', t: 'teks', sembunyi: 1 }],
+    catatanHapus: 'Detail, pembayaran, pengambilan, distribusi, dan ulasan permintaan ini ikut terhapus. Stok tidak dikembalikan.' },
+  detail_permintaan: { label: 'Detail permintaan', pk: 'id_detail', kolom: [
+    { k: 'id_permintaan', l: 'Permintaan', t: 'fk', ref: 'permintaan', wajib: 1 }, { k: 'id_penyedia', l: 'Penyedia', t: 'fk', ref: 'penyedia_makanan', wajib: 1 },
+    { k: 'id_makanan', l: 'Makanan', t: 'fk', ref: 'makanan_sisa', wajib: 1 },
+    { k: 'jumlah_diminta', l: 'Diminta', t: 'int', wajib: 1 }, { k: 'jumlah_disetujui', l: 'Disetujui', t: 'int', wajib: 1, awal: 0 },
+    { k: 'harga_satuan', l: 'Harga satuan', t: 'uang', wajib: 1 }, { k: 'subtotal', l: 'Subtotal', t: 'uang', ro: 1 }],
+    catatan: 'Penyedia permintaan, penyedia makanan, dan penyedia di baris ini harus sama (dijaga database).' },
+  pembayaran: { label: 'Pembayaran', pk: 'id_pembayaran', kolom: [
+    { k: 'id_permintaan', l: 'Permintaan', t: 'fk', ref: 'permintaan', wajib: 1 },
+    { k: 'metode_pembayaran', l: 'Metode', t: 'pilih', opsi: ['QRIS', 'Transfer Bank', 'Tunai', 'Donasi'], wajib: 1, awal: 'QRIS' },
+    { k: 'status_pembayaran', l: 'Status', t: 'pilih', opsi: ['Menunggu', 'Lunas', 'Gagal', 'Refund'], wajib: 1, awal: 'Menunggu' },
+    { k: 'total_bayar', l: 'Total', t: 'uang', wajib: 1 }, { k: 'tgl_pembayaran', l: 'Tanggal lunas', t: 'waktu' },
+    { k: 'referensi_bayar', l: 'Referensi', t: 'text' }, { k: 'diajukan_pada', l: 'Bukti dikirim', t: 'waktu', sembunyi: 1 }],
+    catatan: 'Status Lunas wajib punya tanggal lunas, dan sebaliknya (dijaga database).' },
+  pengambilan: { label: 'Pengambilan', pk: 'id_pengambilan', kolom: [
+    { k: 'id_permintaan', l: 'Permintaan', t: 'fk', ref: 'permintaan', wajib: 1 },
+    { k: 'waktu_dijadwalkan', l: 'Dijadwalkan', t: 'waktu', wajib: 1 }, { k: 'nama_pengambil', l: 'Pengambil', t: 'text', wajib: 1 },
+    { k: 'status_pengambilan', l: 'Status', t: 'pilih', opsi: ['Dijadwalkan', 'Selesai', 'Batal'], wajib: 1, awal: 'Dijadwalkan' },
+    { k: 'waktu_selesai', l: 'Selesai', t: 'waktu' }, { k: 'jadwal_dikonfirmasi', l: 'Jadwal dikonfirmasi', t: 'bool', awal: false }] },
+  riwayat_distribusi: { label: 'Riwayat distribusi', pk: 'id_riwayat', kolom: [
+    { k: 'id_pengambilan', l: 'Pengambilan', t: 'fk', ref: 'pengambilan', wajib: 1 }, { k: 'tgl_distribusi', l: 'Tanggal', t: 'waktu', wajib: 1 },
+    { k: 'jumlah_porsi', l: 'Porsi', t: 'int', wajib: 1 }, { k: 'jumlah_penerima', l: 'Penerima', t: 'int', wajib: 1 },
+    { k: 'lokasi_distribusi', l: 'Lokasi', t: 'text' }, { k: 'keterangan', l: 'Keterangan', t: 'teks', sembunyi: 1 }],
+    catatan: 'Porsi yang dibagikan tidak boleh melebihi porsi yang diambil (dijaga database).' },
+  pengguna: { label: 'Pengguna (akun)', pk: 'id_pengguna', kolom: [
+    { k: 'nama_lengkap', l: 'Nama', t: 'text', wajib: 1 }, { k: 'email', l: 'Email', t: 'email', ro: 1 },
+    { k: 'peran', l: 'Peran', t: 'pilih', opsi: ['Penyedia', 'Shelter', 'Pembeli', 'Admin'], ro: 1 },
+    { k: 'id_penyedia', l: 'Penyedia', t: 'fk', ref: 'penyedia_makanan', ro: 1 }, { k: 'id_shelter', l: 'Shelter', t: 'fk', ref: 'food_shelter', ro: 1 },
+    { k: 'id_pembeli', l: 'Pembeli', t: 'fk', ref: 'pembeli', ro: 1 }, { k: 'user_id', l: 'Akun Auth', t: 'text', ro: 1, sembunyi: 1 }],
+    tanpaTambah: 'Akun dibuat lewat halaman Daftar (Supabase Auth). Peran dan tautan organisasi dikunci; hanya nama yang bisa diubah.',
+    catatanHapus: 'Akun login di Supabase Auth tetap ada; pengguna akan diminta melengkapi profil lagi saat masuk.' },
+  ulasan: { label: 'Ulasan', pk: 'id_ulasan', kolom: [
+    { k: 'id_permintaan', l: 'Permintaan', t: 'fk', ref: 'permintaan', wajib: 1 }, { k: 'rating', l: 'Rating (1-5)', t: 'int', wajib: 1, min: 1, max: 5, awal: 5 },
+    { k: 'komentar', l: 'Komentar', t: 'teks' }, { k: 'dibuat_pada', l: 'Dibuat', t: 'waktu', ro: 1 }],
+    catatan: 'Ulasan hanya bisa untuk permintaan yang sudah Selesai, satu per permintaan (dijaga database).' }
+};
+// Label baris referensi untuk dropdown dan tampilan tabel.
+const LABEL_REF = {
+  penyedia_makanan: r => r.nama_usaha, food_shelter: r => r.nama_shelter, pembeli: r => r.nama_pembeli,
+  makanan_sisa: r => `${r.nama_makanan} (#${r.id_makanan})`,
+  permintaan: r => `#${r.id_permintaan} · ${r.status_permintaan}`,
+  pengambilan: r => `#${r.id_pengambilan} · permintaan #${r.id_permintaan}`
+};
+
+function vKelolaData() {
+  const k = S.kelola, cfg = TBL_DATA[k.tabel];
+  if (k.dimuat !== k.tabel && !k.memuat) setTimeout(() => muatKelola(), 0);
+  const kata = k.cari.trim().toLowerCase();
+  const tampil = cfg.kolom.filter(c => !c.sembunyi).slice(0, 7);
+  const baris = (k.baris || []).filter(r => !kata || JSON.stringify(r).toLowerCase().includes(kata) ||
+    tampil.some(c => c.t === 'fk' && String(labelRef(c.ref, r[c.k])).toLowerCase().includes(kata)));
+  return `
+    <div class="gulir-x -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" role="tablist" aria-label="Tabel">
+      ${Object.entries(TBL_DATA).map(([t, c]) => `<button role="tab" aria-selected="${k.tabel === t}" onclick="pilihTabel('${t}')"
+        class="whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${k.tabel === t ? 'bg-zinc-900 text-white' : 'bg-[#F3F3F3] text-zinc-900 hover:bg-zinc-200'}">${c.label}</button>`).join('')}
+    </div>
+    <div class="mt-5 flex flex-wrap items-center gap-3">
+      <div class="min-w-0 flex-1"><h2 class="text-lg font-bold">${cfg.label} <span class="text-sm font-normal text-samar">· tabel <code>${k.tabel}</code> · ${baris.length} baris</span></h2>
+        ${cfg.catatan ? `<p class="text-sm text-samar">${cfg.catatan}</p>` : ''}</div>
+      <input class="input !w-60" type="text" placeholder="Cari di tabel ini" value="${e(k.cari)}" oninput="S.kelola.cari=this.value;cariKelolaTunda()" aria-label="Cari di tabel" id="cari-kelola">
+      <button class="btn-garis" onclick="muatKelola(true)" title="Muat ulang">${ic('refresh-cw')}</button>
+      ${cfg.tanpaTambah ? '' : `<button class="btn-utama" onclick="bukaFormData()">${ic('plus')}Tambah data</button>`}
+    </div>
+    ${cfg.tanpaTambah ? `<p class="mt-3 rounded-lg bg-[#F3F3F3] px-3 py-2 text-sm text-zinc-600">${cfg.tanpaTambah}</p>` : ''}
+    <div class="mt-4">${k.memuat && k.dimuat !== k.tabel ? skeleton(3)
+      : baris.length ? `<div class="kartu overflow-x-auto"><table class="tabel w-full text-sm">
+        <thead><tr><th>ID</th>${tampil.map(c => `<th>${c.l}</th>`).join('')}<th class="text-right">Aksi</th></tr></thead>
+        <tbody>${baris.map(r => `<tr><td class="font-semibold tabular-nums">${r[cfg.pk]}</td>${tampil.map(c => `<td class="max-w-[220px]">${selData(c, r[c.k])}</td>`).join('')}
+          <td class="whitespace-nowrap text-right"><button class="btn-hantu px-2.5 py-1.5" onclick="bukaFormData(${r[cfg.pk]})">${ic('pencil')}Ubah</button>
+            <button class="btn-ikon text-cabaiteks" onclick="hapusData(${r[cfg.pk]})" aria-label="Hapus baris ${r[cfg.pk]}">${ic('trash-2')}</button></td></tr>`).join('')}</tbody></table></div>`
+        : kosong(kata ? 'Tidak ada yang cocok' : 'Tabel masih kosong', kata ? 'Coba kata kunci lain.' : 'Tambahkan baris pertama dengan tombol Tambah data.', '', 'database')}</div>`;
+}
+let _tundaKelola;
+function cariKelolaTunda() {
+  clearTimeout(_tundaKelola);
+  _tundaKelola = setTimeout(() => { const pos = $('#cari-kelola')?.selectionStart; render(); const el = $('#cari-kelola'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (_) {} } }, 200);
+}
+function pilihTabel(t) { S.kelola.tabel = t; S.kelola.cari = ''; render(); }
+const labelRef = (ref, id) => {
+  if (id == null) return '–';
+  const r = (S.kelola.ref[ref] || []).find(x => x[TBL_DATA[ref].pk] === id);
+  return r ? LABEL_REF[ref](r) : `#${id}`;
+};
+function selData(c, v) {
+  if (v == null || v === '') return '<span class="text-samar">–</span>';
+  if (c.t === 'bool') return v ? '<span class="chip-ok">Ya</span>' : '<span class="chip-netral">Tidak</span>';
+  if (c.t === 'waktu') return `<span class="whitespace-nowrap">${tgl(v)}</span>`;
+  if (c.t === 'uang') return `<span class="tabular-nums whitespace-nowrap">${rp(v)}</span>`;
+  if (c.t === 'fk') return e(labelRef(c.ref, v));
+  if (c.t === 'pilih' && ['status_permintaan', 'status_pembayaran', 'status_pengambilan'].includes(c.k)) return chipStatus(v);
+  if (c.t === 'pilih' && c.k === 'status_verifikasi') return chipVerifikasi(v);
+  return `<span class="line-clamp-2">${e(v)}</span>`;
+}
+async function muatKelola(paksa) {
+  const k = S.kelola, t = k.tabel, cfg = TBL_DATA[t];
+  k.memuat = true;
+  if (paksa) render();
+  try {
+    await muatReferensi(cfg);
+    k.baris = await q(S.sb.from(t).select('*').order(cfg.pk, { ascending: false }).limit(500));
+  } catch (err) { k.baris = []; toast('error', 'Gagal memuat tabel', e(pesanError(err))); }
+  k.dimuat = t; k.memuat = false;
+  if (S.halaman === 'data') render();
+}
+async function muatReferensi(cfg) {
+  const perlu = [...new Set(cfg.kolom.filter(c => c.t === 'fk').map(c => c.ref))];
+  await Promise.all(perlu.map(async ref => {
+    S.kelola.ref[ref] = await q(S.sb.from(ref).select('*').order(TBL_DATA[ref].pk).limit(1000));
+  }));
+}
+async function bukaFormData(id) {
+  const k = S.kelola, cfg = TBL_DATA[k.tabel];
+  await muatReferensi(cfg).catch(() => {});
+  const r = id ? (k.baris || []).find(x => x[cfg.pk] === id) : null;
+  const isian = cfg.kolom.filter(c => !(c.ro && !r)).map(c => {
+    const v = r ? r[c.k] : c.awal;
+    const kunci = c.ro ? 'disabled' : '', wajib = c.wajib && !c.ro ? 'required' : '';
+    const label = `${c.l}${c.wajib && !c.ro ? ' <span class="text-cabaiteks">*</span>' : ''}`;
+    if (c.t === 'bool') return `<label class="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="${c.k}" ${v ? 'checked' : ''} ${kunci} class="h-4 w-4 accent-[#F97316]">${c.l}</label>`;
+    if (c.t === 'pilih') return `<label class="lbl">${label}<select class="input" name="${c.k}" ${kunci} ${wajib}>${c.wajib ? '' : '<option value="">— kosong —</option>'}
+      ${c.opsi.map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
+    if (c.t === 'fk') return `<label class="lbl">${label}<select class="input" name="${c.k}" ${kunci} ${wajib}><option value="">${c.wajib ? 'Pilih…' : '— kosong —'}</option>
+      ${(k.ref[c.ref] || []).map(x => { const pk = x[TBL_DATA[c.ref].pk]; return `<option value="${pk}" ${pk === v ? 'selected' : ''}>${e(LABEL_REF[c.ref](x))}</option>`; }).join('')}</select></label>`;
+    if (c.t === 'teks') return `<label class="lbl">${label}<textarea class="input" name="${c.k}" rows="2" maxlength="500" ${kunci} ${wajib}>${e(v ?? '')}</textarea></label>`;
+    if (c.t === 'waktu') return `<label class="lbl">${label}<input class="input" type="datetime-local" name="${c.k}" value="${v ? keLokal(v) : ''}" ${kunci} ${wajib}></label>`;
+    const tipe = { int: 'number', uang: 'number', desimal: 'number', tel: 'tel', email: 'email', url: 'url' }[c.t] || 'text';
+    const ext = c.t === 'desimal' ? `step="any" min="${c.min}" max="${c.max}"` : c.t === 'int' || c.t === 'uang' ? `min="${c.min ?? 0}" ${c.max ? `max="${c.max}"` : ''} step="1"` : 'maxlength="255"';
+    return `<label class="lbl">${label}<input class="input" type="${tipe}" name="${c.k}" value="${e(v ?? '')}" ${ext} ${kunci} ${wajib}></label>`;
+  }).join('');
+  bukaModal(`<div class="border-b border-garis">${kepala(`${r ? 'Ubah' : 'Tambah'} ${cfg.label.toLowerCase()}`, r ? `${cfg.pk} = ${id}` : `Tabel ${k.tabel}`)}</div>
+    <form class="grid flex-1 content-start gap-4 overflow-y-auto px-5 pt-5 sm:px-6" onsubmit="simpanData(event, ${id || 0})">
+      ${isian}
+      <p class="text-xs text-samar">Aturan bisnis tetap diperiksa database; bila ada yang dilanggar, pesannya muncul di sini.</p>
+      <div class="sticky bottom-0 -mx-5 border-t border-garis bg-kartu px-5 py-4 sm:-mx-6 sm:px-6"><button class="btn-utama w-full py-3">${ic('check')}${r ? 'Simpan perubahan' : 'Tambah data'}</button></div>
+    </form>`, { samping: true });
+}
+async function simpanData(ev, id) {
+  ev.preventDefault();
+  const k = S.kelola, t = k.tabel, cfg = TBL_DATA[t], form = ev.target, isi = {};
+  const asal = id ? (k.baris || []).find(x => x[cfg.pk] === id) : null;
+  cfg.kolom.filter(c => !c.ro).forEach(c => {
+    const el = form.elements[c.k]; if (!el) return;
+    if (c.t === 'bool') { if (!asal || el.checked !== !!asal[c.k]) isi[c.k] = el.checked; return; }
+    const v = String(el.value).trim();
+    // Saat mengubah, kolom yang tidak diubah tidak dikirim (aturan waktu dsb. hanya memeriksa yang berubah).
+    if (asal && (c.t === 'waktu' ? (asal[c.k] ? keLokal(asal[c.k]) : '') === v : String(asal[c.k] ?? '') === v)) return;
+    if (v === '') { isi[c.k] = null; return; }
+    isi[c.k] = ['int', 'uang', 'fk', 'desimal'].includes(c.t) ? Number(v) : c.t === 'waktu' ? dariLokal(v) : v;
+  });
+  if (asal && !Object.keys(isi).length) { tutupModal(); return toast('info', 'Tidak ada perubahan'); }
+  const hasil = await aksi(() => id ? q(S.sb.from(t).update(isi).eq(cfg.pk, id)) : q(S.sb.from(t).insert(isi)),
+    id ? 'Data diperbarui' : 'Data ditambahkan', ev.submitter);
+  if (hasil !== undefined) muatKelola(true);
+}
+function hapusData(id) {
+  const k = S.kelola, t = k.tabel, cfg = TBL_DATA[t];
+  konfirmasi({ judul: `Hapus baris ${cfg.pk} = ${id}?`, bahaya: true, tombol: 'Hapus permanen',
+    teks: `Data di tabel <b class="text-tinta">${t}</b> ini dihapus permanen. ${cfg.catatanHapus || 'Data yang masih dipakai tabel lain tidak bisa dihapus; nonaktifkan saja bila tersedia.'}`,
+    aksi: async btn => { const h = await aksi(() => q(S.sb.from(t).delete().eq(cfg.pk, id)), 'Data dihapus', btn); if (h !== undefined) muatKelola(true); } });
+}
+
+/* =====================================================================
+   13. RENDER & MULAI
+   ===================================================================== */
+function render() {
+  let html;
+  if (!window.supabase?.createClient) html = vKonfigurasi(true);
+  else if (!KONFIG_OK) html = vKonfigurasi();
+  else if (S.memuat && !S.session) html = `<div class="min-h-screen grid place-items-center"><div class="flex flex-col items-center gap-4">${logo()}<div class="skel h-2 w-40"></div></div></div>`;
+  else if (!S.session) html = vLanding();
+  else if (S.memuat && !S.profil) html = `<div class="min-h-screen grid place-items-center"><div class="flex flex-col items-center gap-4">${logo()}<p class="text-sm text-samar">Memuat akunmu…</p></div></div>`;
+  else if (S.galat && !S.profil) html = `<div class="min-h-screen grid place-items-center px-4"><div class="kartu max-w-md w-full p-6 text-center">
+      <div class="flex justify-center">${logo()}</div><h1 class="mt-6 text-xl font-bold">Akun tidak bisa dimuat</h1>
+      <p class="mt-2 text-sm text-samar">${e(S.galat)}</p>
+      <p class="mt-2 text-sm text-samar">Pastikan <code class="rounded bg-daunmuda px-1">food_rescue_security_auth.sql</code> sudah dijalankan di proyek Supabase ini.</p>
+      <div class="mt-6 flex justify-center gap-2"><button class="btn-garis" onclick="keluar()">${ic('log-out')}Keluar</button>
+        <button class="btn-utama" onclick="aturSesi(S.session,true)">${ic('refresh-cw')}Coba lagi</button></div></div></div>`;
+  else if (!S.profil) html = vOnboarding();
+  else html = vShell();
+  $('#app').innerHTML = html;
+  icons(); hitungMundur(); buatGrafik(); pasangPeta();
+}
+
+setInterval(hitungMundur, 30000);
+
+(async function mulai() {
+  render();
+  if (!window.supabase?.createClient || !KONFIG_OK) return;
+  S.sb = supabase.createClient(URL_BERSIH, SUPABASE_ANON_KEY.trim());
+  S.sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') { S.session = session; return; }
+    // Jangan memanggil Supabase langsung di dalam callback ini (bisa macet).
+    setTimeout(() => aturSesi(session), 0);
+  });
+  const { data } = await S.sb.auth.getSession();
+  aturSesi(data.session);
+})();
+</script>
+</body>
+</html>
